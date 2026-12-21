@@ -1,0 +1,96 @@
+import type { Cert, Client, Service, Visit } from './db'
+
+// ---------- даты (строки ГГГГ-ММ-ДД, местное время) ----------
+const pad = (n: number, w = 2) => String(n).padStart(w, '0')
+export const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+export const today = () => iso(new Date())
+const at = (s: string) => new Date(s + 'T12:00:00')
+export const addDays = (s: string, n: number) => { const d = at(s); d.setDate(d.getDate() + n); return iso(d) }
+export const addMonths = (s: string, n: number) => { const d = at(s); d.setMonth(d.getMonth() + n); return iso(d) }
+export const fmtDate = (s: string) => (s ? s.split('-').reverse().join('.') : '')
+export const fmtDay = (s: string) => at(s).toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' })
+export const fmtShort = (s: string) => at(s).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })
+
+export function daysToBirthday(bd: string, from: string): number {
+  if (!bd) return -1
+  const f = at(from)
+  const next = at(`${f.getFullYear()}${bd.slice(4)}`)
+  if (next < f) next.setFullYear(next.getFullYear() + 1)
+  return Math.round((+next - +f) / 864e5)
+}
+
+// ---------- телефон ----------
+export const digits = (s: string) => s.replace(/\D/g, '')
+export function normPhone(s: string) {
+  let d = digits(s)
+  if (d.startsWith('8')) d = '7' + d.slice(1)
+  if (d && !d.startsWith('7')) d = '7' + d
+  return d.slice(0, 11)
+}
+/** Разделители добавляются только перед следующей цифрой — иначе стирание «залипает» */
+export function fmtPhone(s: string) {
+  const p = normPhone(s).slice(1)
+  if (!normPhone(s)) return ''
+  let r = '+7'
+  if (p.length) r += ' (' + p.slice(0, 3)
+  if (p.length > 3) r += ') ' + p.slice(3, 6)
+  if (p.length > 6) r += '-' + p.slice(6, 8)
+  if (p.length > 8) r += '-' + p.slice(8, 10)
+  return r
+}
+export function matchClient(c: Client, q: string) {
+  const d = digits(q)
+  return c.name.toLowerCase().includes(q.trim().toLowerCase()) || (d.length >= 3 && c.phone.includes(d))
+}
+
+// ---------- сертификаты ----------
+/** «2026-1», «2026 0001», «2026/1» → «2026-0001» */
+export function normCert(s: string) {
+  const t = s.trim().toUpperCase()
+  const m = t.match(/^(\d{4})\D*(\d+)$/)
+  return m ? `${m[1]}-${pad(+m[2], 4)}` : t
+}
+export function nextCertNumber(numbers: string[], year: number) {
+  const max = Math.max(0, ...numbers.filter(n => n.startsWith(year + '-')).map(n => parseInt(n.slice(5)) || 0))
+  return `${year}-${pad(max + 1, 4)}`
+}
+
+export type CertState = 'active' | 'booked' | 'used' | 'expired'
+/** Сертификат держат только записи «записана» и «пришла»; отмена или «не пришла» освобождают его. */
+export function certInfo(c: Cert, visits: Visit[], on = today()): { state: CertState; visit?: Visit } {
+  const mine = visits.filter(v => v.certNumber === c.number)
+  const visit = mine.find(v => v.status === 'came') ?? mine.find(v => v.status === 'booked')
+  if (visit) return { state: visit.status === 'came' ? 'used' : 'booked', visit }
+  return { state: c.expires && c.expires < on ? 'expired' : 'active' }
+}
+
+/** Причина, по которой нельзя записать по сертификату, или null. selfId — редактируемая запись. */
+export function certProblem(c: Cert | undefined, number: string, visits: Visit[], clients: Client[], date: string, selfId?: number): string | null {
+  if (!c) return `Сертификата № ${number} нет в реестре`
+  const { state, visit } = certInfo(c, visits.filter(v => v.id !== selfId), date)
+  const who = visit && (clients.find(x => x.id === visit.clientId)?.name ?? 'клиент удалён')
+  if (state === 'used') return `Сертификат № ${c.number} уже использован: ${who}, ${fmtDate(visit!.date)}`
+  if (state === 'booked') return `По сертификату № ${c.number} уже есть запись: ${who}, ${fmtDate(visit!.date)} в ${visit!.time}`
+  if (state === 'expired') return c.expires < today()
+    ? `Срок сертификата № ${c.number} истёк ${fmtDate(c.expires)}`
+    : `Сертификат № ${c.number} действует до ${fmtDate(c.expires)} — это раньше даты записи`
+  return null
+}
+
+// ---------- деньги ----------
+/** Выручка: только визиты «пришла», без оплаты сертификатом. ym = «ГГГГ-ММ» */
+export const monthRevenue = (visits: Visit[], ym: string) =>
+  visits.filter(v => v.status === 'came' && v.payment !== 'cert' && v.date.startsWith(ym)).reduce((s, v) => s + (v.price || 0), 0)
+
+// ---------- резервные копии ----------
+export const APP = 'crm-kosmetolog'
+export interface Backup { app: string; version: number; exportedAt: string; clients: Client[]; services: Service[]; visits: Visit[]; certs: Cert[] }
+const KEYS = ['clients', 'services', 'visits', 'certs'] as const
+
+export function parseBackup(text: string): Backup {
+  let o: any
+  try { o = JSON.parse(text) } catch { throw new Error('Файл повреждён или это не резервная копия') }
+  if (o?.app !== APP || KEYS.some(k => !Array.isArray(o[k]) || o[k].some((x: any) => typeof x?.id !== 'number')))
+    throw new Error('Это не резервная копия этого приложения')
+  return o
+}

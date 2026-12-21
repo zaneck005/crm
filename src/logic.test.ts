@@ -1,0 +1,51 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { certInfo, certProblem, daysToBirthday, fmtPhone, monthRevenue, nextCertNumber, normCert, normPhone, parseBackup } from './logic.ts'
+import type { Cert, Client, Visit } from './db'
+
+const cert: Cert = { id: 1, number: '2026-0001', owner: 'Ольга', phone: '79990000000', service: 'Чистка', amount: 3000, issued: '2026-01-01', expires: '2099-12-31', buyer: '', notes: '' }
+const clients = [{ id: 1, name: 'Анна' }] as Client[]
+const visit = (p: Partial<Visit>): Visit => ({ id: 1, clientId: 1, date: '2026-12-20', time: '10:00', service: '', price: 1000, preps: [], notes: '', status: 'booked', payment: 'cert', certNumber: '2026-0001', ...p })
+
+test('сертификат: один сертификат — один визит', () => {
+  assert.equal(certProblem(cert, cert.number, [], clients, '2026-12-25'), null)
+  assert.match(certProblem(undefined, '2026-0009', [], clients, '2026-12-25')!, /нет в реестре/)
+  assert.match(certProblem(cert, cert.number, [visit({})], clients, '2026-12-25')!, /уже есть запись: Анна, 20\.12\.2026 в 10:00/)
+  assert.equal(certProblem(cert, cert.number, [visit({})], clients, '2026-12-25', 1), null, 'своя запись не мешает')
+  assert.match(certProblem(cert, cert.number, [visit({ status: 'came' })], clients, '2026-12-25')!, /использован: Анна, 20\.12\.2026/)
+  assert.equal(certProblem(cert, cert.number, [visit({ status: 'cancelled' })], clients, '2026-12-25'), null, 'отмена освобождает')
+  assert.equal(certInfo(cert, [visit({ status: 'cancelled' })]).state, 'active')
+  assert.equal(certInfo(cert, [visit({ status: 'came' })]).state, 'used')
+  assert.equal(certInfo({ ...cert, expires: '2020-01-01' }, []).state, 'expired')
+  assert.match(certProblem({ ...cert, expires: '2020-01-01' }, cert.number, [], clients, '2026-12-25')!, /истёк/)
+  assert.match(certProblem({ ...cert, expires: '2099-01-01' }, cert.number, [], clients, '2099-02-01')!, /раньше даты записи/)
+})
+
+test('номера сертификатов', () => {
+  assert.equal(normCert(' 2026-1 '), '2026-0001')
+  assert.equal(nextCertNumber(['2026-0001', '2026-0007', '2025-0099'], 2026), '2026-0008')
+  assert.equal(nextCertNumber([], 2027), '2027-0001')
+})
+
+test('телефон', () => {
+  assert.equal(normPhone('8 (999) 123-45-67'), '79991234567')
+  assert.equal(normPhone('9991234567'), '79991234567')
+  assert.equal(fmtPhone('79991234567'), '+7 (999) 123-45-67')
+  assert.equal(fmtPhone('7999'), '+7 (999')
+  assert.equal(fmtPhone(''), '')
+})
+
+test('дни рождения и выручка', () => {
+  assert.equal(daysToBirthday('1990-12-25', '2026-12-21'), 4)
+  assert.equal(daysToBirthday('1990-01-02', '2026-12-21'), 12)
+  assert.equal(daysToBirthday('1990-12-21', '2026-12-21'), 0)
+  const vs = [visit({ status: 'came', payment: 'cash', price: 2000 }), visit({ status: 'came', payment: 'cert' }), visit({ status: 'booked', payment: 'card' })]
+  assert.equal(monthRevenue(vs, '2026-12'), 2000)
+})
+
+test('резервная копия', () => {
+  assert.throws(() => parseBackup('мусор'), /повреждён/)
+  assert.throws(() => parseBackup('{"app":"другое"}'), /не резервная копия/)
+  const ok = parseBackup(JSON.stringify({ app: 'crm-kosmetolog', version: 1, exportedAt: '', clients: [{ id: 1 }], services: [], visits: [], certs: [] }))
+  assert.equal(ok.clients.length, 1)
+})

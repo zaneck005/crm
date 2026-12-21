@@ -1,0 +1,73 @@
+import { createContext, useContext, type ReactNode } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db } from './db'
+import { fmtPhone, normPhone } from './logic'
+
+/** Открыть полноэкранное окно (форму) поверх вкладок; null — закрыть */
+export const SheetCtx = createContext<(n: ReactNode | null) => void>(() => {})
+export const useSheet = () => useContext(SheetCtx)
+
+// ponytail: вся база в памяти — хватит на тысячи клиентов; если станет медленно — запросы по индексам
+export function useData() {
+  const clients = useLiveQuery(() => db.clients.toArray(), []) ?? []
+  const visits = useLiveQuery(() => db.visits.toArray(), []) ?? []
+  const certs = useLiveQuery(() => db.certs.toArray(), []) ?? []
+  const services = useLiveQuery(() => db.services.toArray(), []) ?? []
+  services.sort((a, b) => a.name.localeCompare(b.name, 'ru'))
+  clients.sort((a, b) => a.name.localeCompare(b.name, 'ru'))
+  return { clients, visits, certs, services, cmap: new Map(clients.map(c => [c.id, c])) }
+}
+export type Data = ReturnType<typeof useData>
+
+export const STATUS = { booked: 'Записана', came: 'Пришла', cancelled: 'Отменена', noshow: 'Не пришла' } as const
+export const PAY = { cash: 'Наличные', card: 'Карта', transfer: 'Перевод', cert: 'Сертификат' } as const
+export const CERT = { active: 'Действует', booked: 'Есть запись', used: 'Использован', expired: 'Истёк' } as const
+export const money = (n: number) => (n || 0).toLocaleString('ru-RU') + ' ₽'
+
+export function SheetFrame({ title, onSave, children }: { title: string; onSave?: () => void; children: ReactNode }) {
+  const close = useSheet()
+  return (
+    <div className="sheet">
+      <div className="sheet-head">
+        <button className="link" onClick={() => close(null)}>Отмена</button>
+        <b>{title}</b>
+        {onSave ? <button className="link strong" onClick={onSave}>Готово</button> : <span className="spacer" />}
+      </div>
+      <div className="sheet-body">{children}</div>
+    </div>
+  )
+}
+
+export const Field = ({ label, children }: { label: string; children: ReactNode }) => (
+  <label className="field"><span>{label}</span>{children}</label>
+)
+
+export const PhoneInput = ({ value, onChange }: { value: string; onChange: (digits: string) => void }) => (
+  <input type="tel" inputMode="tel" placeholder="+7 (___) ___-__-__" value={fmtPhone(value)} onChange={e => onChange(normPhone(e.target.value))} />
+)
+
+export function Seg<T extends string>({ value, options, onChange }: { value: T; options: [T, string][]; onChange: (v: T) => void }) {
+  return (
+    <div className="seg">
+      {options.map(([k, l]) => <button key={k} className={k === value ? 'on' : ''} onClick={() => onChange(k)}>{l}</button>)}
+    </div>
+  )
+}
+
+export const Search = ({ value, onChange, placeholder }: { value: string; onChange: (s: string) => void; placeholder: string }) => (
+  <input className="search" type="search" placeholder={placeholder} value={value} onChange={e => onChange(e.target.value)} />
+)
+
+const svg = (d: ReactNode) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{d}</svg>
+export const Icons = {
+  today: svg(<><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></>),
+  visits: svg(<><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M3 10h18M8 3v4M16 3v4" /></>),
+  clients: svg(<><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 4-6 8-6s8 2 8 6" /></>),
+  certs: svg(<><rect x="3" y="8" width="18" height="13" rx="2" /><path d="M3 12h18M12 8v13M12 8C10 4 6 4 6 6.5S12 8 12 8zm0 0c2-4 6-4 6-1.5S12 8 12 8z" /></>),
+  more: svg(<><circle cx="5" cy="12" r="1.3" /><circle cx="12" cy="12" r="1.3" /><circle cx="19" cy="12" r="1.3" /></>),
+  share: svg(<><path d="M12 3v12M8 7l4-4 4 4" /><path d="M6 11H5v10h14V11h-1" /></>),
+}
+
+export const AddBtn = ({ onClick }: { onClick: () => void }) => (
+  <button className="add" onClick={onClick} aria-label="Добавить">+</button>
+)

@@ -1,0 +1,273 @@
+import { useState } from 'react'
+import { db, type Cert, type Client, type Payment, type Service, type Status, type Visit } from './db'
+import { addMonths, certInfo, certProblem, fmtDate, fmtPhone, matchClient, normCert, today } from './logic'
+import { CERT, Field, money, PAY, PhoneInput, SheetFrame, STATUS, useData, useSheet } from './ui'
+
+const SKIN = ['Нормальная', 'Сухая', 'Жирная', 'Комбинированная', 'Чувствительная']
+const ask = (q: string) => window.confirm(q)
+
+// ================= Запись =================
+type Draft = Omit<Visit, 'id'> & { id?: number }
+
+export function VisitForm({ visit, preset, newClient }: { visit?: Visit; preset?: Partial<Visit>; newClient?: { name: string; phone: string } }) {
+  const close = useSheet()
+  const d = useData()
+  const [v, setV] = useState<Draft>(() => ({
+    clientId: 0, date: today(), time: '10:00', service: '', price: 0, preps: [], notes: '',
+    status: 'booked', payment: 'cash', certNumber: '', ...visit, ...preset,
+  }))
+  const [nc, setNc] = useState(newClient ?? null) // не null — заводим нового клиента
+  const [prep, setPrep] = useState('')
+  const [err, setErr] = useState('')
+  const [warn, setWarn] = useState('')
+  const set = (p: Partial<Draft>) => setV(x => ({ ...x, ...p }))
+  const client = d.cmap.get(v.clientId)
+  const hints = [...new Set(d.visits.flatMap(x => x.preps))].sort()
+
+  const addPrep = () => {
+    const p = prep.trim()
+    if (p && !v.preps.includes(p)) set({ preps: [...v.preps, p] })
+    setPrep('')
+  }
+
+  async function save(force = false) {
+    setErr(''); setWarn('')
+    if (nc ? !nc.name.trim() : !client) return setErr(nc ? 'Введите имя нового клиента' : 'Выберите клиента')
+    if (!v.date || !v.time) return setErr('Укажите дату и время')
+    const certNumber = v.payment === 'cert' ? normCert(v.certNumber) : ''
+    if (v.payment === 'cert' && (v.status === 'booked' || v.status === 'came')) {
+      if (!certNumber) return setErr('Введите номер сертификата')
+      const cert = d.certs.find(c => c.number === certNumber)
+      const problem = certProblem(cert, certNumber, d.visits, d.clients, v.date, visit?.id)
+      if (problem) return setErr(problem)
+      const phone = nc ? nc.phone : client!.phone
+      if (!force && cert!.phone && phone !== cert!.phone)
+        return setWarn(`Телефон клиента не совпадает с телефоном в сертификате: ${fmtPhone(cert!.phone)} (владелец — ${cert!.owner}). Всё равно записать?`)
+    }
+    const p = prep.trim()
+    const preps = p && !v.preps.includes(p) ? [...v.preps, p] : v.preps
+    const clientId = nc
+      ? await db.clients.add({ name: nc.name.trim(), phone: nc.phone, birthday: '', skinType: '', contra: '', notes: '' })
+      : client!.id
+    await db.visits.put({ ...v, clientId, certNumber, preps } as Visit)
+    close(null)
+  }
+
+  return (
+    <SheetFrame title={visit ? 'Запись' : 'Новая запись'} onSave={() => save()}>
+      {err && <div className="alert">{err}</div>}
+      {warn && <div className="warn">{warn}<button className="btn" onClick={() => save(true)}>Да, записать</button></div>}
+
+      {nc ? (
+        <div className="group">
+          <Field label="Новый клиент: имя и фамилия"><input value={nc.name} onChange={e => setNc({ ...nc, name: e.target.value })} /></Field>
+          <Field label="Телефон"><PhoneInput value={nc.phone} onChange={phone => setNc({ ...nc, phone })} /></Field>
+          <button className="link pad" onClick={() => setNc(null)}>Выбрать из списка клиентов</button>
+        </div>
+      ) : (
+        <ClientPicker clients={d.clients} value={client} onPick={c => set({ clientId: c?.id ?? 0 })} onNew={name => setNc({ name, phone: '' })} />
+      )}
+      {!nc && client?.contra && <div className="alert">⚠ Противопоказания: {client.contra}</div>}
+
+      <div className="group">
+        <div className="row2">
+          <Field label="Дата"><input type="date" value={v.date} onChange={e => set({ date: e.target.value })} /></Field>
+          <Field label="Время"><input type="time" step={300} value={v.time} onChange={e => set({ time: e.target.value })} /></Field>
+        </div>
+        <Field label="Услуга">
+          <select value={v.service} onChange={e => {
+            const s = d.services.find(s => s.name === e.target.value)
+            set({ service: e.target.value, ...(s && { price: s.price }) })
+          }}>
+            <option value="">— выберите —</option>
+            {v.service && !d.services.some(s => s.name === v.service) && <option>{v.service}</option>}
+            {d.services.map(s => <option key={s.id} value={s.name}>{s.name} · {money(s.price)}</option>)}
+          </select>
+        </Field>
+        <Field label="Цена, ₽"><input type="number" inputMode="numeric" value={v.price || ''} onChange={e => set({ price: +e.target.value })} /></Field>
+      </div>
+
+      <div className="group">
+        <Field label="Статус">
+          <select value={v.status} onChange={e => set({ status: e.target.value as Status })}>
+            {Object.entries(STATUS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
+        </Field>
+        <Field label="Оплата">
+          <select value={v.payment} onChange={e => set({ payment: e.target.value as Payment })}>
+            {Object.entries(PAY).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
+        </Field>
+        {v.payment === 'cert' && (
+          <Field label="Номер сертификата"><input value={v.certNumber} placeholder="2026-0001" onChange={e => set({ certNumber: e.target.value })} /></Field>
+        )}
+      </div>
+
+      <div className="group">
+        <span className="label pad">Препараты</span>
+        {v.preps.length > 0 && (
+          <div className="chips pad">
+            {v.preps.map(p => <button key={p} className="chip" onClick={() => set({ preps: v.preps.filter(x => x !== p) })}>{p} ✕</button>)}
+          </div>
+        )}
+        <div className="row pad">
+          <input list="preps" value={prep} placeholder="Название препарата" onChange={e => setPrep(e.target.value)} onKeyDown={e => e.key === 'Enter' && addPrep()} />
+          <button className="btn small" onClick={addPrep}>Добавить</button>
+        </div>
+        <datalist id="preps">{hints.map(p => <option key={p} value={p} />)}</datalist>
+        <Field label="Заметки и рекомендации"><textarea rows={3} value={v.notes} onChange={e => set({ notes: e.target.value })} /></Field>
+      </div>
+
+      {visit && (
+        <button className="btn danger" onClick={async () => { if (ask('Удалить эту запись?')) { await db.visits.delete(visit.id); close(null) } }}>
+          Удалить запись
+        </button>
+      )}
+    </SheetFrame>
+  )
+}
+
+function ClientPicker({ clients, value, onPick, onNew }: { clients: Client[]; value?: Client; onPick: (c?: Client) => void; onNew: (name: string) => void }) {
+  const [q, setQ] = useState('')
+  if (value) return (
+    <div className="group picked">
+      <div><b>{value.name}</b><small>{fmtPhone(value.phone)}</small></div>
+      <button className="link" onClick={() => onPick(undefined)}>Сменить</button>
+    </div>
+  )
+  const found = q.trim() ? clients.filter(c => matchClient(c, q)).slice(0, 6) : []
+  return (
+    <div className="group">
+      <Field label="Клиент"><input value={q} placeholder="Начните вводить имя или телефон" onChange={e => setQ(e.target.value)} /></Field>
+      {found.map(c => <button key={c.id} className="pick" onClick={() => onPick(c)}>{c.name} <small>{fmtPhone(c.phone)}</small></button>)}
+      <button className="link pad" onClick={() => onNew(/\d/.test(q) ? '' : q.trim())}>+ Новый клиент</button>
+    </div>
+  )
+}
+
+// ================= Клиент =================
+export function ClientForm({ client }: { client?: Client }) {
+  const close = useSheet()
+  const [c, setC] = useState<Omit<Client, 'id'> & { id?: number }>(client ?? { name: '', phone: '', birthday: '', skinType: '', contra: '', notes: '' })
+  const [err, setErr] = useState('')
+  const set = (p: Partial<Client>) => setC(x => ({ ...x, ...p }))
+
+  async function save() {
+    if (!c.name.trim()) return setErr('Введите имя')
+    await db.clients.put({ ...c, name: c.name.trim() } as Client)
+    close(null)
+  }
+  async function del() {
+    const visits = db.visits.where('clientId').equals(client!.id)
+    const n = await visits.count()
+    if (!ask(n ? `Удалить клиента и все его записи (${n})?` : 'Удалить клиента?')) return
+    await db.transaction('rw', db.clients, db.visits, async () => { await visits.delete(); await db.clients.delete(client!.id) })
+    close(null)
+  }
+
+  return (
+    <SheetFrame title={client ? 'Клиент' : 'Новый клиент'} onSave={save}>
+      {err && <div className="alert">{err}</div>}
+      <div className="group">
+        <Field label="Имя и фамилия"><input value={c.name} onChange={e => set({ name: e.target.value })} /></Field>
+        <Field label="Телефон"><PhoneInput value={c.phone} onChange={phone => set({ phone })} /></Field>
+        <Field label="Дата рождения"><input type="date" value={c.birthday} onChange={e => set({ birthday: e.target.value })} /></Field>
+        <Field label="Тип кожи"><input list="skin" value={c.skinType} onChange={e => set({ skinType: e.target.value })} /></Field>
+        <datalist id="skin">{SKIN.map(s => <option key={s} value={s} />)}</datalist>
+      </div>
+      <div className="group">
+        <Field label="Противопоказания и аллергии"><textarea className="red" rows={3} value={c.contra} onChange={e => set({ contra: e.target.value })} /></Field>
+        <Field label="Заметки"><textarea rows={3} value={c.notes} onChange={e => set({ notes: e.target.value })} /></Field>
+      </div>
+      {client && <button className="btn danger" onClick={del}>Удалить клиента</button>}
+    </SheetFrame>
+  )
+}
+
+// ================= Сертификат =================
+export function CertForm({ cert, number }: { cert?: Cert; number?: string }) {
+  const close = useSheet()
+  const d = useData()
+  const t = today()
+  const [c, setC] = useState<Omit<Cert, 'id'> & { id?: number }>(cert ?? {
+    number: number!, owner: '', phone: '', service: '', amount: 0, issued: t, expires: addMonths(t, 3), buyer: '', notes: '',
+  })
+  const [err, setErr] = useState('')
+  const set = (p: Partial<Cert>) => setC(x => ({ ...x, ...p }))
+  const info = cert && certInfo(cert, d.visits)
+
+  async function save() {
+    const num = normCert(c.number)
+    if (!num) return setErr('Введите номер')
+    if (d.certs.some(x => x.number === num && x.id !== c.id)) return setErr(`Сертификат № ${num} уже есть в реестре`)
+    if (!c.owner.trim()) return setErr('Укажите владельца')
+    await db.certs.put({ ...c, number: num } as Cert)
+    close(null)
+  }
+  async function del() {
+    if (info?.visit) return setErr('По сертификату есть запись — сначала удалите или отмените её')
+    if (ask(`Удалить сертификат № ${cert!.number}?`)) { await db.certs.delete(cert!.id); close(null) }
+  }
+
+  return (
+    <SheetFrame title={cert ? 'Сертификат' : 'Новый сертификат'} onSave={save}>
+      {err && <div className="alert">{err}</div>}
+      {info && (
+        <div className="group pad-all">
+          <span className={'badge ' + info.state}>{CERT[info.state]}</span>
+          {info.visit && <p className="muted">
+            {info.state === 'used' ? 'Использован ' : 'Запись на '}{fmtDate(info.visit.date)} в {info.visit.time} — {d.cmap.get(info.visit.clientId)?.name ?? 'клиент удалён'}
+          </p>}
+        </div>
+      )}
+      <div className="group">
+        <Field label="Номер"><input value={c.number} readOnly={!!info?.visit} onChange={e => set({ number: e.target.value })} /></Field>
+        <Field label="Владелец"><input value={c.owner} onChange={e => set({ owner: e.target.value })} /></Field>
+        <Field label="Телефон владельца"><PhoneInput value={c.phone} onChange={phone => set({ phone })} /></Field>
+        <Field label="Услуга">
+          <select value={c.service} onChange={e => {
+            const s = d.services.find(s => s.name === e.target.value)
+            set({ service: e.target.value, ...(s && { amount: s.price }) })
+          }}>
+            <option value="">— любая / на сумму —</option>
+            {c.service && !d.services.some(s => s.name === c.service) && <option>{c.service}</option>}
+            {d.services.map(s => <option key={s.id} value={s.name}>{s.name}</option>)}
+          </select>
+        </Field>
+        <Field label="Номинал, ₽"><input type="number" inputMode="numeric" value={c.amount || ''} onChange={e => set({ amount: +e.target.value })} /></Field>
+      </div>
+      <div className="group">
+        <div className="row2">
+          <Field label="Дата выдачи"><input type="date" value={c.issued} onChange={e => set({ issued: e.target.value, ...(!cert && { expires: addMonths(e.target.value, 3) }) })} /></Field>
+          <Field label="Действует до"><input type="date" value={c.expires} onChange={e => set({ expires: e.target.value })} /></Field>
+        </div>
+        <Field label="Кто купил"><input value={c.buyer} onChange={e => set({ buyer: e.target.value })} /></Field>
+        <Field label="Заметки"><textarea rows={2} value={c.notes} onChange={e => set({ notes: e.target.value })} /></Field>
+      </div>
+      {cert && <button className="btn danger" onClick={del}>Удалить сертификат</button>}
+    </SheetFrame>
+  )
+}
+
+// ================= Услуга =================
+export function ServiceForm({ service }: { service?: Service }) {
+  const close = useSheet()
+  const [s, setS] = useState<Omit<Service, 'id'> & { id?: number }>(service ?? { name: '', price: 0, duration: 60 })
+  const [err, setErr] = useState('')
+  async function save() {
+    if (!s.name.trim()) return setErr('Введите название')
+    await db.services.put({ ...s, name: s.name.trim() } as Service)
+    close(null)
+  }
+  return (
+    <SheetFrame title={service ? 'Услуга' : 'Новая услуга'} onSave={save}>
+      {err && <div className="alert">{err}</div>}
+      <div className="group">
+        <Field label="Название"><input value={s.name} onChange={e => setS({ ...s, name: e.target.value })} /></Field>
+        <Field label="Цена, ₽"><input type="number" inputMode="numeric" value={s.price || ''} onChange={e => setS({ ...s, price: +e.target.value })} /></Field>
+        <Field label="Длительность, минут"><input type="number" inputMode="numeric" value={s.duration || ''} onChange={e => setS({ ...s, duration: +e.target.value })} /></Field>
+      </div>
+      {service && <button className="btn danger" onClick={async () => { if (ask('Удалить услугу из прайса? Старые записи не изменятся.')) { await db.services.delete(service.id); close(null) } }}>Удалить услугу</button>}
+    </SheetFrame>
+  )
+}
