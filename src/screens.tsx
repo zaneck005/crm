@@ -173,7 +173,7 @@ export function Clients() {
       <Card empty={d.clients.length ? 'Никого не нашлось' : 'Клиентов пока нет — нажмите +'}>
         {list.map(x => (
           <div className="item" key={x.id} role="button" tabIndex={0} onClick={() => setOpen(x.id)}>
-            <div className="grow"><b>{x.name}</b><small>{[fmtPhone(x.phone), ...procsOf(x).map(p => p.name)].filter(Boolean).join(' · ')}</small></div>
+            <div className="grow"><b>{x.name}</b><small>{[fmtPhone(x.phone), ...new Set(procsOf(x).map(p => p.name))].filter(Boolean).join(' · ')}</small></div>
             {x.contra && <span className="badge red">!</span>}
             <span className="chev">›</span>
           </div>

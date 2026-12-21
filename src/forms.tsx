@@ -150,7 +150,6 @@ export function ClientForm({ client }: { client?: Client }) {
   const [c, setC] = useState<Omit<Client, 'id'> & { id?: number }>(client ?? { name: '', phone: '', birthday: '', procedures: [], contra: '' })
   const procs = procsOf(c)
   const setProc = (i: number, p: Proc) => set({ procedures: procs.map((x, j) => (j === i ? p : x)) })
-  const free = (keep?: string) => Object.keys(PROCEDURES).filter(p => p === keep || !procs.some(x => x.name === p))
   const [err, setErr] = useState('')
   const set = (p: Partial<Client>) => setC(x => ({ ...x, ...p }))
 
@@ -180,7 +179,7 @@ export function ClientForm({ client }: { client?: Client }) {
         {procs.map((p, i) => (
           <div className="row pad" key={i}>
             <select value={p.name} onChange={e => setProc(i, { name: e.target.value, prep: '' })}>
-              {free(p.name).map(x => <option key={x}>{x}</option>)}
+              {Object.keys(PROCEDURES).map(x => <option key={x}>{x}</option>)}
             </select>
             <select value={p.prep} onChange={e => setProc(i, { ...p, prep: e.target.value })}>
               <option value="">— препарат —</option>
@@ -190,11 +189,9 @@ export function ClientForm({ client }: { client?: Client }) {
             <button className="link" aria-label="Убрать процедуру" onClick={() => set({ procedures: procs.filter((_, j) => j !== i) })}>✕</button>
           </div>
         ))}
-        {free().length > 0 && (
-          <button className="link pad" onClick={() => set({ procedures: [...procs, { name: free()[0], prep: '' }] })}>
-            {procs.length ? '+ Добавить ещё процедуру' : '+ Добавить процедуру'}
-          </button>
-        )}
+        <button className="link pad" onClick={() => set({ procedures: [...procs, { name: Object.keys(PROCEDURES)[0], prep: '' }] })}>
+          {procs.length ? '+ Добавить ещё процедуру' : '+ Добавить процедуру'}
+        </button>
       </div>
       <div className="group">
         <Field label="Противопоказания и аллергии"><textarea className="red" rows={3} value={c.contra} onChange={e => set({ contra: e.target.value })} /></Field>
