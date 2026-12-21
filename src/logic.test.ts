@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { certInfo, certProblem, daysToBirthday, fmtPhone, monthRevenue, nextCertNumber, normCert, normPhone, parseBackup } from './logic.ts'
+import { certInfo, certProblem, fmtPhone, monthRevenue, nextCertNumber, normCert, normPhone, parseBackup } from './logic.ts'
 import type { Cert, Client, Visit } from './db'
 
 const cert: Cert = { id: 1, number: '2026-0001', owner: 'Ольга', phone: '79990000000', service: 'Чистка', amount: 3000, issued: '2026-01-01', expires: '2099-12-31', buyer: '', notes: '' }
@@ -35,10 +35,7 @@ test('телефон', () => {
   assert.equal(fmtPhone(''), '')
 })
 
-test('дни рождения и выручка', () => {
-  assert.equal(daysToBirthday('1990-12-25', '2026-12-21'), 4)
-  assert.equal(daysToBirthday('1990-01-02', '2026-12-21'), 12)
-  assert.equal(daysToBirthday('1990-12-21', '2026-12-21'), 0)
+test('выручка', () => {
   const vs = [visit({ status: 'came', payment: 'cash', price: 2000 }), visit({ status: 'came', payment: 'cert' }), visit({ status: 'booked', payment: 'card' })]
   assert.equal(monthRevenue(vs, '2026-12'), 2000)
 })

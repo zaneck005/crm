@@ -11,14 +11,6 @@ export const fmtDate = (s: string) => (s ? s.split('-').reverse().join('.') : ''
 export const fmtDay = (s: string) => at(s).toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' })
 export const fmtShort = (s: string) => at(s).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })
 
-export function daysToBirthday(bd: string, from: string): number {
-  if (!bd) return -1
-  const f = at(from)
-  const next = at(`${f.getFullYear()}${bd.slice(4)}`)
-  if (next < f) next.setFullYear(next.getFullYear() + 1)
-  return Math.round((+next - +f) / 864e5)
-}
-
 // ---------- телефон ----------
 export const digits = (s: string) => s.replace(/\D/g, '')
 export function normPhone(s: string) {

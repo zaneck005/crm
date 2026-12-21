@@ -46,7 +46,7 @@ export function VisitForm({ visit, preset, newClient }: { visit?: Visit; preset?
     const p = prep.trim()
     const preps = p && !v.preps.includes(p) ? [...v.preps, p] : v.preps
     const clientId = nc
-      ? await db.clients.add({ name: nc.name.trim(), phone: nc.phone, birthday: '', procedures: [], contra: '' })
+      ? await db.clients.add({ name: nc.name.trim(), phone: nc.phone, visitDate: '', procedures: [], contra: '' })
       : client!.id
     await db.visits.put({ ...v, clientId, certNumber, preps } as Visit)
     close(null)
@@ -147,7 +147,7 @@ function ClientPicker({ clients, value, onPick, onNew }: { clients: Client[]; va
 // ================= Клиент =================
 export function ClientForm({ client }: { client?: Client }) {
   const close = useSheet()
-  const [c, setC] = useState<Omit<Client, 'id'> & { id?: number }>(client ?? { name: '', phone: '', birthday: '', procedures: [], contra: '' })
+  const [c, setC] = useState<Omit<Client, 'id'> & { id?: number }>(client ?? { name: '', phone: '', visitDate: '', procedures: [], contra: '' })
   const procs = procsOf(c)
   const setProc = (i: number, p: Proc) => set({ procedures: procs.map((x, j) => (j === i ? p : x)) })
   const [err, setErr] = useState('')
@@ -172,7 +172,7 @@ export function ClientForm({ client }: { client?: Client }) {
       <div className="group">
         <Field label="Имя и фамилия"><input value={c.name} onChange={e => set({ name: e.target.value })} /></Field>
         <Field label="Телефон"><PhoneInput value={c.phone} onChange={phone => set({ phone })} /></Field>
-        <Field label="Дата рождения"><input type="date" value={c.birthday} onChange={e => set({ birthday: e.target.value })} /></Field>
+        <Field label="Дата приёма"><input type="date" value={c.visitDate ?? ''} onChange={e => set({ visitDate: e.target.value })} /></Field>
       </div>
       <div className="group">
         <span className="label pad">Процедуры</span>

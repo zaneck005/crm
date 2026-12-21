@@ -1,7 +1,7 @@
 import { useState, type ChangeEvent, type ReactNode } from 'react'
 import { db, procLabel, procsOf, type Cert, type Client, type Visit } from './db'
 import {
-  addDays, APP, certInfo, certProblem, daysToBirthday, fmtDate, fmtDay, fmtPhone, fmtShort, matchClient,
+  addDays, APP, certInfo, certProblem, fmtDate, fmtDay, fmtPhone, fmtShort, matchClient,
   monthRevenue, nextCertNumber, normCert, parseBackup, today, type Backup, type CertState,
 } from './logic'
 import { CertForm, ClientForm, ServiceForm, VisitForm } from './forms'
@@ -58,7 +58,6 @@ export function Today() {
   const t = today()
   const todays = d.visits.filter(v => v.date === t && v.status !== 'cancelled').sort(byTime)
   const week = d.visits.filter(v => v.date > t && v.date <= addDays(t, 7) && v.status === 'booked').sort(byTime)
-  const bdays = d.clients.map(c => ({ c, n: daysToBirthday(c.birthday, t) })).filter(x => x.n >= 0 && x.n <= 14).sort((a, b) => a.n - b.n)
   const expiring = d.certs.filter(c => c.expires && c.expires <= addDays(t, 30) && certInfo(c, d.visits, t).state === 'active')
     .sort((a, b) => a.expires.localeCompare(b.expires))
   const month = new Date().toLocaleDateString('ru-RU', { month: 'long' })
@@ -75,16 +74,6 @@ export function Today() {
       <Card title="Ближайшие 7 дней" empty="Записей нет">
         {week.map(v => <VisitRow key={v.id} v={v} d={d} dateLabel={fmtShort(v.date)} />)}
       </Card>
-      {bdays.length > 0 && (
-        <Card title="Дни рождения (14 дней)">
-          {bdays.map(({ c, n }) => (
-            <div className="item" key={c.id}>
-              <div className="grow"><b>{c.name}</b><small>{fmtShort(c.birthday)} · {fmtPhone(c.phone)}</small></div>
-              <span className="badge">{n === 0 ? 'сегодня' : n === 1 ? 'завтра' : `через ${n} дн.`}</span>
-            </div>
-          ))}
-        </Card>
-      )}
       {expiring.length > 0 && <Card title="Сертификаты: срок кончается в течение 30 дней">{expiring.map(c => <CertRow key={c.id} c={c} d={d} />)}</Card>}
       <Card title={`Выручка за ${month}`}>
         <div className="stat">{money(monthRevenue(d.visits, t.slice(0, 7)))}<small>без визитов по сертификатам</small></div>
@@ -202,9 +191,9 @@ function ClientCard({ c, d, onBack }: { c: Client; d: Data; onBack: () => void }
         </div>
         <div className="card">
           {kv('Телефон', fmtPhone(c.phone))}
-          {kv('Дата рождения', fmtDate(c.birthday))}
+          {kv('Дата приёма', fmtDate(c.visitDate ?? ''))}
           {kv('Процедуры', procsOf(c).map(procLabel).join(', '))}
-          {!c.phone && !c.birthday && !c.procedures?.length && <div className="empty">Нажмите «Изменить», чтобы заполнить карточку</div>}
+          {!c.phone && !c.visitDate && !c.procedures?.length && <div className="empty">Нажмите «Изменить», чтобы заполнить карточку</div>}
         </div>
         <Card title="История визитов" empty="Визитов пока нет">
           {history.map(v => <VisitRow key={v.id} v={v} d={d} dateLabel={fmtDate(v.date)} />)}
