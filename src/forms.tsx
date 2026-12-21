@@ -1,7 +1,7 @@
-import { useState } from 'react'
-import { ALL_PREPS, db, PROCEDURES, procsOf, type Proc, type Cert, type Client, type Payment, type Service, type Status, type Visit } from './db'
+import { useState, type ChangeEvent } from 'react'
+import { ALL_PREPS, db, PROCEDURES, procsOf, type Proc, type Rec, type Cert, type Client, type Payment, type Service, type Status, type Visit } from './db'
 import { addMonths, certInfo, total, certProblem, fmtDate, fmtPhone, matchClient, normCert, today } from './logic'
-import { CERT, Field, money, PAY, PhoneInput, SheetFrame, STATUS, useData, useSheet } from './ui'
+import { CERT, Field, money, PAY, PhoneInput, SheetFrame, shrinkImage, STATUS, useData, useSheet } from './ui'
 
 const ask = (q: string) => window.confirm(q)
 
@@ -144,12 +144,113 @@ function ClientPicker({ clients, value, onPick, onNew }: { clients: Client[]; va
   )
 }
 
+// ================= Процедуры (строки выбора) =================
+/** date задан — у каждой строки своя дата (форма «Изменить»); нет — даты ставит «Новый приём» */
+function ProcRows({ procs, onChange, date }: { procs: Proc[]; onChange: (p: Proc[]) => void; date?: string }) {
+  const setAt = (i: number, p: Proc) => onChange(procs.map((x, j) => (j === i ? p : x)))
+  return (
+    <>
+      {procs.map((p, i) => (
+        <div className="row pad" key={i}>
+          <select value={p.name} onChange={e => setAt(i, { ...p, name: e.target.value, prep: '' })}>
+            {Object.keys(PROCEDURES).map(x => <option key={x}>{x}</option>)}
+          </select>
+          <select value={p.prep} onChange={e => setAt(i, { ...p, prep: e.target.value })}>
+            <option value="">— препарат —</option>
+            {p.prep && !PROCEDURES[p.name]?.includes(p.prep) && <option>{p.prep}</option>}
+            {(PROCEDURES[p.name] ?? []).map(x => <option key={x}>{x}</option>)}
+          </select>
+          <button className="link" aria-label="Убрать процедуру" onClick={() => onChange(procs.filter((_, j) => j !== i))}>✕</button>
+          {date && <input type="date" aria-label="Дата приёма" value={p.date ?? ''} onChange={e => setAt(i, { ...p, date: e.target.value })} />}
+        </div>
+      ))}
+      <button className="link pad" onClick={() => onChange([...procs, { name: Object.keys(PROCEDURES)[0], prep: '', ...(date && { date }) }])}>
+        {procs.length ? '+ Добавить ещё процедуру' : '+ Добавить процедуру'}
+      </button>
+    </>
+  )
+}
+
+// ================= Новый приём =================
+export function AppointmentForm({ client }: { client: Client }) {
+  const close = useSheet()
+  const [date, setDate] = useState(today())
+  const [procs, setProcs] = useState<Proc[]>([{ name: Object.keys(PROCEDURES)[0], prep: '' }])
+  const [sum, setSum] = useState('')
+  const [err, setErr] = useState('')
+  const had = client.payments?.[date] ?? 0
+
+  async function save() {
+    if (!date) return setErr('Укажите дату')
+    if (!procs.length && !(+sum > 0)) return setErr('Добавьте процедуру или сумму')
+    const payments = { ...client.payments }
+    if (+sum > 0) payments[date] = had + +sum // второй приём в тот же день — суммы складываются
+    await db.clients.update(client.id, {
+      visitDate: date, payments,
+      procedures: [...procsOf(client), ...procs.map(p => ({ ...p, date }))],
+    })
+    close(null)
+  }
+
+  return (
+    <SheetFrame title="Новый приём" onSave={save}>
+      {err && <div className="alert">{err}</div>}
+      <div className="who"><b>{client.name}</b><small>{fmtPhone(client.phone)}</small></div>
+      {client.contra && <div className="alert">⚠ Противопоказания: {client.contra}</div>}
+      <div className="group">
+        <Field label="Дата приёма"><input type="date" value={date} onChange={e => setDate(e.target.value)} /></Field>
+      </div>
+      <div className="group">
+        <span className="label pad">Процедуры и препараты</span>
+        <ProcRows procs={procs} onChange={setProcs} />
+      </div>
+      <div className="group">
+        <Field label="Стоимость, ₽"><input className="sum" type="number" inputMode="numeric" placeholder="0" value={sum} onChange={e => setSum(e.target.value)} /></Field>
+        {had > 0 && <div className="note muted">За этот день уже записано {money(had)} — новая сумма прибавится.</div>}
+      </div>
+      <button className="btn" onClick={save}>Сохранить приём</button>
+    </SheetFrame>
+  )
+}
+
+// ================= Рекомендация (картинка) =================
+export function RecForm({ rec }: { rec?: Rec }) {
+  const close = useSheet()
+  const [title, setTitle] = useState(rec?.title ?? '')
+  const [image, setImage] = useState(rec?.image ?? '')
+  const [err, setErr] = useState('')
+
+  async function pick(e: ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0]
+    e.target.value = ''
+    if (!f) return
+    try { setImage(await shrinkImage(f)); setErr('') } catch { setErr('Не получилось открыть картинку') }
+  }
+  async function save() {
+    if (!title.trim()) return setErr('Введите название кнопки')
+    if (!image) return setErr('Выберите картинку')
+    await db.recs.put({ ...(rec && { id: rec.id }), title: title.trim(), image } as Rec)
+    close(null)
+  }
+
+  return (
+    <SheetFrame title={rec ? 'Рекомендация' : 'Новая рекомендация'} onSave={save}>
+      {err && <div className="alert">{err}</div>}
+      <div className="group">
+        <Field label="Название кнопки"><input value={title} placeholder="Например: После ботокса" onChange={e => setTitle(e.target.value)} /></Field>
+      </div>
+      {image && <img className="rec-preview" src={image} alt="" />}
+      <label className="btn ghost">{image ? 'Заменить картинку' : 'Выбрать картинку'}<input type="file" accept="image/*" hidden onChange={pick} /></label>
+      {rec && <button className="btn danger" onClick={async () => { if (ask('Удалить эту рекомендацию?')) { await db.recs.delete(rec.id); close(null) } }}>Удалить</button>}
+    </SheetFrame>
+  )
+}
+
 // ================= Клиент =================
 export function ClientForm({ client }: { client?: Client }) {
   const close = useSheet()
   const [c, setC] = useState<Omit<Client, 'id'> & { id?: number }>(() => ({ name: '', visitDate: '', procedures: [], contra: '', ...client, phone: client?.phone || '7' }))
   const procs = procsOf(c)
-  const setProc = (i: number, p: Proc) => set({ procedures: procs.map((x, j) => (j === i ? p : x)) })
   const [err, setErr] = useState('')
   const set = (p: Partial<Client>) => setC(x => ({ ...x, ...p }))
   const day = c.visitDate || today()
@@ -186,23 +287,7 @@ export function ClientForm({ client }: { client?: Client }) {
       </div>
       <div className="group">
         <span className="label pad">Процедуры</span>
-        {procs.map((p, i) => (
-          <div className="row pad" key={i}>
-            <select value={p.name} onChange={e => setProc(i, { ...p, name: e.target.value, prep: '' })}>
-              {Object.keys(PROCEDURES).map(x => <option key={x}>{x}</option>)}
-            </select>
-            <select value={p.prep} onChange={e => setProc(i, { ...p, prep: e.target.value })}>
-              <option value="">— препарат —</option>
-              {p.prep && !PROCEDURES[p.name]?.includes(p.prep) && <option>{p.prep}</option>}
-              {(PROCEDURES[p.name] ?? []).map(x => <option key={x}>{x}</option>)}
-            </select>
-            <button className="link" aria-label="Убрать процедуру" onClick={() => set({ procedures: procs.filter((_, j) => j !== i) })}>✕</button>
-            <input type="date" aria-label="Дата приёма" value={p.date ?? ''} onChange={e => setProc(i, { ...p, date: e.target.value })} />
-          </div>
-        ))}
-        <button className="link pad" onClick={() => set({ procedures: [...procs, { name: Object.keys(PROCEDURES)[0], prep: '', date: c.visitDate || today() }] })}>
-          {procs.length ? '+ Добавить ещё процедуру' : '+ Добавить процедуру'}
-        </button>
+        <ProcRows procs={procs} onChange={procedures => set({ procedures })} date={c.visitDate || today()} />
       </div>
       <div className="group">
         <Field label="Противопоказания и аллергии"><textarea className="red" rows={3} value={c.contra} onChange={e => set({ contra: e.target.value })} /></Field>

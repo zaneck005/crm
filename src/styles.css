@@ -105,6 +105,20 @@ textarea.red { color: var(--red); }
 .check .big { background: #fff; border-radius: 14px; padding: 14px 16px; font-size: 20px; min-height: 56px; }
 .check .card { margin-bottom: 4px; }
 
+/* карточка клиента */
+.btn.big { gap: 8px; min-height: 56px; margin: 0 0 4px; font-size: 18px; font-weight: 700; }
+.btn.big svg { width: 22px; height: 22px; }
+.top-gap { margin-top: 16px; }
+.recs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.recs button { display: flex; flex-direction: column; gap: 6px; padding: 6px; border: 0; border-radius: 14px; background: var(--card); color: inherit; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.recs img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; background: var(--fill); }
+.recs button:active { opacity: 0.7; }
+.thumb { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; flex: none; }
+.rec-preview { display: block; width: 100%; border-radius: 14px; margin-bottom: 4px; }
+.who { padding: 4px 4px 12px; font-size: 20px; }
+.who small { display: block; font-size: 15px; color: var(--muted); }
+input.sum { font-size: 26px; font-weight: 700; }
+
 /* календарь выручки */
 .month { text-transform: capitalize; font-size: 18px; }
 .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }

@@ -24,6 +24,8 @@ export const ALL_PREPS = Object.values(PROCEDURES).flat()
 export const procsOf = (c: { procedures?: (Proc | string)[] }): Proc[] =>
   (c.procedures ?? []).map(p => (typeof p === 'string' ? { name: p, prep: '' } : p))
 export const procLabel = (p: Proc) => (p.prep ? `${p.name} (${p.prep})` : p.name)
+/** Рекомендация: картинка (JPEG как data-URL — так она попадает в резервную копию) */
+export interface Rec { id: number; title: string; image: string }
 export interface Service { id: number; name: string; price: number; duration: number }
 export interface Visit {
   id: number; clientId: number; date: string; time: string; service: string; price: number
@@ -40,6 +42,7 @@ export const db = new Dexie('crm') as Dexie & {
   services: EntityTable<Service, 'id'>
   visits: EntityTable<Visit, 'id'>
   certs: EntityTable<Cert, 'id'>
+  recs: EntityTable<Rec, 'id'>
 }
 
 // При изменении структуры — добавить db.version(2)..., старые данные Dexie перенесёт сам
@@ -49,3 +52,4 @@ db.version(1).stores({
   visits: '++id, clientId, date, certNumber',
   certs: '++id, &number',
 })
+db.version(2).stores({ recs: '++id' })

@@ -4,8 +4,8 @@ import {
   addDays, APP, certInfo, clientHistory, certProblem, fmtDate, fmtDay, fmtPhone, matchClient,
   addMonths, dayRevenue, total, nextCertNumber, normCert, parseBackup, today, type Backup, type CertState,
 } from './logic'
-import { CertForm, ClientForm, ServiceForm, VisitForm } from './forms'
-import { AddBtn, CERT, Icons, money, Search, Seg, SheetFrame, STATUS, useData, useSheet, type Data } from './ui'
+import { AppointmentForm, CertForm, ClientForm, RecForm, ServiceForm, VisitForm } from './forms'
+import { AddBtn, CERT, Icons, money, Search, Seg, shareImage, SheetFrame, STATUS, useData, useSheet, type Data } from './ui'
 
 const Page = ({ title, sub, action, children }: { title: string; sub?: string; action?: ReactNode; children: ReactNode }) => (
   <>
@@ -176,6 +176,7 @@ function ClientCard({ c, d, onBack }: { c: Client; d: Data; onBack: () => void }
   const used = new Set(history.map(v => v.certNumber).filter(Boolean))
   const certs = d.certs.filter(x => (c.phone && x.phone === c.phone) || used.has(x.number))
   const spent = total(Object.values(c.payments ?? {}))
+  const lastVisit = clientHistory(procsOf(c), [], c.payments).find(x => x.date)
   const kv = (k: string, v: string) => v && <div className="kv"><span>{k}</span><span>{v}</span></div>
 
   return (
@@ -192,12 +193,28 @@ function ClientCard({ c, d, onBack }: { c: Client; d: Data; onBack: () => void }
           <button className="wide" onClick={() => sheet(<HistorySheet c={c} visits={history} />)}>{Icons.visits}История приёмов</button>
         </div>
         {!c.max && c.phone && <p className="muted hint">MAX: номер скопируется — вставьте его в поиск. Или добавьте ссылку на профиль в «Изменить».</p>}
-        <div className="card">
+        <button className="btn big" onClick={() => sheet(<AppointmentForm client={c} />)}>{Icons.plus}Новый приём</button>
+        {lastVisit && (
+          <Card title={'Последний приём · ' + fmtDate(lastVisit.date)}>
+            {lastVisit.procs.map((p, i) => <div className="kv" key={i}><span>{p.name}</span><span>{p.prep || '—'}</span></div>)}
+            {lastVisit.sum > 0 && <div className="kv"><span>Стоимость</span><b>{money(lastVisit.sum)}</b></div>}
+          </Card>
+        )}
+        <section>
+          <h2>Отправить рекомендацию</h2>
+          {d.recs.length ? (
+            <div className="recs">
+              {d.recs.map(r => (
+                <button key={r.id} onClick={() => shareImage(r.title, r.image)}>
+                  <img src={r.image} alt="" /><span>{r.title}</span>
+                </button>
+              ))}
+            </div>
+          ) : <div className="card empty">Картинок пока нет. Добавьте их: Ещё → Рекомендации.</div>}
+        </section>
+        <div className="card top-gap">
           {kv('Телефон', fmtPhone(c.phone))}
-          {kv('Дата приёма', fmtDate(c.visitDate ?? ''))}
-          {kv('Процедуры', procsOf(c).map(procLabel).join(', '))}
           {kv('Потрачено за всё время', spent ? money(spent) : '')}
-          {!c.phone && !c.visitDate && !c.procedures?.length && <div className="empty">Нажмите «Изменить», чтобы заполнить карточку</div>}
         </div>
         {history.length > 0 && <Card title="Записи по сертификатам">
           {history.map(v => <VisitRow key={v.id} v={v} d={d} dateLabel={fmtDate(v.date)} />)}
@@ -264,6 +281,16 @@ export function More() {
         ))}
       </Card>
       <button className="link" onClick={() => sheet(<ServiceForm />)}>+ Добавить услугу</button>
+      <Card title="Рекомендации (картинки для клиентов)" empty="Картинок пока нет">
+        {d.recs.map(r => (
+          <div className="item" key={r.id} role="button" tabIndex={0} onClick={() => sheet(<RecForm rec={r} />)}>
+            <img className="thumb" src={r.image} alt="" />
+            <div className="grow"><b>{r.title}</b></div>
+            <span className="chev">›</span>
+          </div>
+        ))}
+      </Card>
+      <button className="link" onClick={() => sheet(<RecForm />)}>+ Добавить рекомендацию</button>
       <BackupSection d={d} />
       <PinSection />
       <Help />
@@ -274,7 +301,7 @@ export function More() {
 async function shareBackup(): Promise<boolean> {
   const data = {
     app: APP, version: 1, exportedAt: new Date().toISOString(),
-    clients: await db.clients.toArray(), services: await db.services.toArray(), visits: await db.visits.toArray(), certs: await db.certs.toArray(),
+    clients: await db.clients.toArray(), services: await db.services.toArray(), visits: await db.visits.toArray(), certs: await db.certs.toArray(), recs: await db.recs.toArray(),
   }
   const name = `kosmetolog-kopiya-${today()}.json`
   const body = JSON.stringify(data)
@@ -312,10 +339,11 @@ function BackupSection({ d }: { d: Data }) {
   async function restore() {
     const b = preview!
     // одна транзакция: если что-то пойдёт не так, старые данные останутся нетронутыми
-    await db.transaction('rw', [db.clients, db.services, db.visits, db.certs], async () => {
+    await db.transaction('rw', [db.clients, db.services, db.visits, db.certs, db.recs], async () => {
       await Promise.all([db.clients.clear(), db.services.clear(), db.visits.clear(), db.certs.clear()])
       await db.clients.bulkAdd(b.clients); await db.services.bulkAdd(b.services)
       await db.visits.bulkAdd(b.visits); await db.certs.bulkAdd(b.certs)
+      if (Array.isArray(b.recs)) { await db.recs.clear(); await db.recs.bulkAdd(b.recs) } // в старых копиях картинок нет — оставляем текущие
     })
     setPreview(null)
     setMsg('Данные восстановлены из копии')

@@ -13,9 +13,10 @@ export function useData() {
   const visits = useLiveQuery(() => db.visits.toArray(), []) ?? []
   const certs = useLiveQuery(() => db.certs.toArray(), []) ?? []
   const services = useLiveQuery(() => db.services.toArray(), []) ?? []
+  const recs = useLiveQuery(() => db.recs.toArray(), []) ?? []
   services.sort((a, b) => a.name.localeCompare(b.name, 'ru'))
   clients.sort((a, b) => a.name.localeCompare(b.name, 'ru'))
-  return { clients, visits, certs, services, cmap: new Map(clients.map(c => [c.id, c])) }
+  return { clients, visits, certs, services, recs, cmap: new Map(clients.map(c => [c.id, c])) }
 }
 export type Data = ReturnType<typeof useData>
 
@@ -68,9 +69,32 @@ export const Icons = {
   chat: svg(<path d="M4 20l1.3-3.9A8 8 0 1112 20a8 8 0 01-4.1-1.1L4 20z" />),
   plane: svg(<path d="M21 4L3 11l6 2.5M21 4l-3 16-9-6.5M21 4L9 13.5V19l3-3" />),
   max: svg(<><rect x="3" y="3" width="18" height="18" rx="6" /><path d="M8 16V8l4 5 4-5v8" /></>),
+  plus: svg(<path d="M12 5v14M5 12h14" />),
   share: svg(<><path d="M12 3v12M8 7l4-4 4 4" /><path d="M6 11H5v10h14V11h-1" /></>),
 }
 
 export const AddBtn = ({ onClick }: { onClick: () => void }) => (
   <button className="add" onClick={onClick} aria-label="Добавить">+</button>
 )
+
+/** Фото с телефона → JPEG до 1600px (белый фон вместо прозрачного) */
+export async function shrinkImage(f: File, max = 1600): Promise<string> {
+  const img = await createImageBitmap(f)
+  const k = Math.min(1, max / Math.max(img.width, img.height))
+  const cv = document.createElement('canvas')
+  cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k)
+  const g = cv.getContext('2d')!
+  g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height)
+  g.drawImage(img, 0, 0, cv.width, cv.height)
+  return cv.toDataURL('image/jpeg', 0.9)
+}
+
+/** Отправить картинку через меню «Поделиться» (WhatsApp, Telegram, MAX…). Синхронно до share — иначе iOS не разрешит */
+export function shareImage(title: string, dataUrl: string) {
+  const bin = atob(dataUrl.split(',')[1])
+  const bytes = Uint8Array.from(bin, ch => ch.charCodeAt(0))
+  const file = new File([bytes], (title || 'рекомендация') + '.jpg', { type: 'image/jpeg' })
+  if (navigator.canShare?.({ files: [file] })) return navigator.share({ files: [file] }).catch(() => {})
+  const a = document.createElement('a') // компьютер: просто скачать
+  a.href = dataUrl; a.download = file.name; a.click()
+}

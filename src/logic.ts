@@ -1,4 +1,4 @@
-import type { Cert, Client, Proc, Service, Visit } from './db'
+import type { Cert, Client, Proc, Rec, Service, Visit } from './db'
 
 // ---------- даты (строки ГГГГ-ММ-ДД, местное время) ----------
 const pad = (n: number, w = 2) => String(n).padStart(w, '0')
@@ -91,7 +91,7 @@ export const total = (xs: number[]) => xs.reduce((s, x) => s + x, 0)
 
 // ---------- резервные копии ----------
 export const APP = 'crm-kosmetolog'
-export interface Backup { app: string; version: number; exportedAt: string; clients: Client[]; services: Service[]; visits: Visit[]; certs: Cert[] }
+export interface Backup { app: string; version: number; exportedAt: string; clients: Client[]; services: Service[]; visits: Visit[]; certs: Cert[]; recs?: Rec[] }
 const KEYS = ['clients', 'services', 'visits', 'certs'] as const
 
 export function parseBackup(text: string): Backup {
