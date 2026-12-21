@@ -77,7 +77,7 @@ function Install() {
   return (
     <div className="center">
       <img src={import.meta.env.BASE_URL + 'logo.png'} alt="" className="logo" />
-      <h1>Кабинет косметолога</h1>
+      <h1>TE LOVE TI</h1>
       <p><b>Сначала установите приложение:</b></p>
       <ol>
         <li>Нажмите «Поделиться» <span className="inline-icon">{Icons.share}</span> внизу экрана Safari</li>
