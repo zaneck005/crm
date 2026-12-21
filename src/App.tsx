@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+﻿import { useEffect, useState, type ReactNode } from 'react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { Certs, Clients, More, Today, Visits } from './screens'
 import { Icons, SheetCtx } from './ui'
@@ -61,7 +61,7 @@ function Lock({ onOk }: { onOk: () => void }) {
   const [bad, setBad] = useState(false)
   return (
     <div className="center">
-      <img src={import.meta.env.BASE_URL + 'logo.svg'} alt="" className="logo" />
+      <img src={import.meta.env.BASE_URL + 'logo.png'} alt="" className="logo" />
       <h1>Введите PIN</h1>
       <input className="pin" type="password" inputMode="numeric" autoFocus value={p} onChange={e => {
         const v = e.target.value.replace(/\D/g, '').slice(0, 4)
@@ -76,7 +76,7 @@ function Lock({ onOk }: { onOk: () => void }) {
 function Install() {
   return (
     <div className="center">
-      <img src={import.meta.env.BASE_URL + 'logo.svg'} alt="" className="logo" />
+      <img src={import.meta.env.BASE_URL + 'logo.png'} alt="" className="logo" />
       <h1>Кабинет косметолога</h1>
       <p><b>Сначала установите приложение:</b></p>
       <ol>
