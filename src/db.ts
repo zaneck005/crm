@@ -6,12 +6,15 @@ export type Payment = 'cash' | 'card' | 'transfer' | 'cert'
 /** phone хранится цифрами: 79991234567 */
 /** procedures: в ранней версии — просто названия строками; читать только через procsOf() */
 export interface Client { id: number; name: string; phone: string; visitDate?: string; procedures?: (Proc | string)[]; contra: string }
-export interface Proc { name: string; prep: string }
+/** date — дата приёма (ГГГГ-ММ-ДД); у старых записей может не быть */
+export interface Proc { name: string; prep: string; date?: string }
 
 /** Процедуры и препараты к каждой */
 export const PROCEDURES: Record<string, string[]> = {
   'Ботокс': ['Релатокс', 'Диспорт', 'Ботулакс', 'RF', 'Набота'],
+  'Коррекция ботокс': ['Релатокс', 'Диспорт', 'Ботулакс', 'RF', 'Набота'],
   'Губы': ['Стилаж', 'Белотеро', 'Дермалекс'],
+  'Коррекция губ': ['Стилаж', 'Белотеро', 'Дермалекс'],
   'Био': ['Дельфинья кожа', 'Реви Стронг', 'Мезо Вартон', 'Принетс'],
   'Липолитик': ['Стройность', 'Меза скульптор'],
 }

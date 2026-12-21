@@ -1,4 +1,4 @@
-import type { Cert, Client, Service, Visit } from './db'
+import type { Cert, Client, Proc, Service, Visit } from './db'
 
 // ---------- даты (строки ГГГГ-ММ-ДД, местное время) ----------
 const pad = (n: number, w = 2) => String(n).padStart(w, '0')
@@ -10,6 +10,15 @@ export const addMonths = (s: string, n: number) => { const d = at(s); d.setMonth
 export const fmtDate = (s: string) => (s ? s.split('-').reverse().join('.') : '')
 export const fmtDay = (s: string) => at(s).toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' })
 export const fmtShort = (s: string) => at(s).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })
+
+/** История приёмов клиента: по датам, новые сверху, «без даты» в конце */
+export function clientHistory(procs: Proc[], visits: Visit[]) {
+  const m = new Map<string, { procs: Proc[]; visits: Visit[] }>()
+  const at = (d: string) => m.get(d) ?? m.set(d, { procs: [], visits: [] }).get(d)!
+  for (const p of procs) at(p.date ?? '').procs.push(p)
+  for (const v of visits) if (v.status !== 'cancelled') at(v.date).visits.push(v)
+  return [...m].sort(([a], [b]) => (!a ? 1 : !b ? -1 : b.localeCompare(a))).map(([date, x]) => ({ date, ...x }))
+}
 
 // ---------- телефон ----------
 export const digits = (s: string) => s.replace(/\D/g, '')

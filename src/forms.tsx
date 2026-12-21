@@ -178,7 +178,7 @@ export function ClientForm({ client }: { client?: Client }) {
         <span className="label pad">Процедуры</span>
         {procs.map((p, i) => (
           <div className="row pad" key={i}>
-            <select value={p.name} onChange={e => setProc(i, { name: e.target.value, prep: '' })}>
+            <select value={p.name} onChange={e => setProc(i, { ...p, name: e.target.value, prep: '' })}>
               {Object.keys(PROCEDURES).map(x => <option key={x}>{x}</option>)}
             </select>
             <select value={p.prep} onChange={e => setProc(i, { ...p, prep: e.target.value })}>
@@ -187,9 +187,10 @@ export function ClientForm({ client }: { client?: Client }) {
               {(PROCEDURES[p.name] ?? []).map(x => <option key={x}>{x}</option>)}
             </select>
             <button className="link" aria-label="Убрать процедуру" onClick={() => set({ procedures: procs.filter((_, j) => j !== i) })}>✕</button>
+            <input type="date" aria-label="Дата приёма" value={p.date ?? ''} onChange={e => setProc(i, { ...p, date: e.target.value })} />
           </div>
         ))}
-        <button className="link pad" onClick={() => set({ procedures: [...procs, { name: Object.keys(PROCEDURES)[0], prep: '' }] })}>
+        <button className="link pad" onClick={() => set({ procedures: [...procs, { name: Object.keys(PROCEDURES)[0], prep: '', date: c.visitDate || today() }] })}>
           {procs.length ? '+ Добавить ещё процедуру' : '+ Добавить процедуру'}
         </button>
       </div>

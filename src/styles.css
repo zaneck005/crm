@@ -71,7 +71,8 @@ textarea.red { color: var(--red); }
 .field > span, .label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 2px; }
 .label { padding-top: 10px; }
 .group > :last-child { border-bottom: 0; }
-.row { display: flex; gap: 8px; align-items: center; padding-top: 4px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 4px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.row input[type=date] { flex: 1 1 100%; }
 .row select { flex: 1; min-width: 0; background-color: var(--fill); background-position: right 8px center; border-radius: 8px; padding: 6px 24px 6px 10px; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; }
 .row2 .field:first-child { border-right: 1px solid var(--line); }

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { certInfo, certProblem, fmtPhone, monthRevenue, nextCertNumber, normCert, normPhone, parseBackup } from './logic.ts'
+import { certInfo, certProblem, clientHistory, fmtPhone, monthRevenue, nextCertNumber, normCert, normPhone, parseBackup } from './logic.ts'
 import type { Cert, Client, Visit } from './db'
 
 const cert: Cert = { id: 1, number: '2026-0001', owner: 'Ольга', phone: '79990000000', service: 'Чистка', amount: 3000, issued: '2026-01-01', expires: '2099-12-31', buyer: '', notes: '' }
@@ -45,4 +45,12 @@ test('резервная копия', () => {
   assert.throws(() => parseBackup('{"app":"другое"}'), /не резервная копия/)
   const ok = parseBackup(JSON.stringify({ app: 'crm-kosmetolog', version: 1, exportedAt: '', clients: [{ id: 1 }], services: [], visits: [], certs: [] }))
   assert.equal(ok.clients.length, 1)
+})
+
+test('история приёмов', () => {
+  const v = (date: string, status = 'came') => ({ date, status, preps: [] }) as never
+  const h = clientHistory([{ name: 'Губы', prep: 'Стилаж', date: '2026-01-05' }, { name: 'Ботокс', prep: '' }],
+    [v('2026-03-01'), v('2026-01-05'), v('2026-02-01', 'cancelled')])
+  assert.deepEqual(h.map(x => x.date), ['2026-03-01', '2026-01-05', ''])
+  assert.equal(h[1].procs.length + h[1].visits.length, 2)
 })

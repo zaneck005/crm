@@ -1,11 +1,11 @@
 import { useState, type ChangeEvent, type ReactNode } from 'react'
 import { db, procLabel, procsOf, type Cert, type Client, type Visit } from './db'
 import {
-  addDays, APP, certInfo, certProblem, fmtDate, fmtDay, fmtPhone, fmtShort, matchClient,
+  addDays, APP, certInfo, clientHistory, certProblem, fmtDate, fmtDay, fmtPhone, fmtShort, matchClient,
   monthRevenue, nextCertNumber, normCert, parseBackup, today, type Backup, type CertState,
 } from './logic'
 import { CertForm, ClientForm, ServiceForm, VisitForm } from './forms'
-import { AddBtn, CERT, money, Search, Seg, STATUS, useData, useSheet, type Data } from './ui'
+import { AddBtn, CERT, money, Search, Seg, SheetFrame, STATUS, useData, useSheet, type Data } from './ui'
 
 const Page = ({ title, sub, action, children }: { title: string; sub?: string; action?: ReactNode; children: ReactNode }) => (
   <>
@@ -189,6 +189,7 @@ function ClientCard({ c, d, onBack }: { c: Client; d: Data; onBack: () => void }
           <a className={c.phone ? '' : 'off'} href={c.phone ? 'https://wa.me/' + c.phone : undefined} target="_blank" rel="noreferrer">WhatsApp</a>
           <button onClick={() => sheet(<VisitForm preset={{ clientId: c.id }} />)}>Новая запись</button>
         </div>
+        <button className="btn ghost" style={{ margin: "0 0 14px" }} onClick={() => sheet(<HistorySheet c={c} visits={history} />)}>История приёмов</button>
         <div className="card">
           {kv('Телефон', fmtPhone(c.phone))}
           {kv('Дата приёма', fmtDate(c.visitDate ?? ''))}
@@ -201,6 +202,21 @@ function ClientCard({ c, d, onBack }: { c: Client; d: Data; onBack: () => void }
         {certs.length > 0 && <Card title="Сертификаты">{certs.map(x => <CertRow key={x.id} c={x} d={d} />)}</Card>}
       </Page>
     </>
+  )
+}
+
+function HistorySheet({ c, visits }: { c: Client; visits: Visit[] }) {
+  const h = clientHistory(procsOf(c), visits)
+  return (
+    <SheetFrame title={'История: ' + c.name}>
+      {!h.length && <div className="empty">Приёмов пока нет</div>}
+      {h.map(x => (
+        <Card key={x.date} title={x.date ? fmtDate(x.date) : 'Без даты'}>
+          {x.procs.map((p, i) => <div className="kv" key={'p' + i}><span>{p.name}</span><span>{p.prep || '—'}</span></div>)}
+          {x.visits.map(v => <div className="kv" key={v.id}><span>{v.service || 'Запись'} · {STATUS[v.status]}</span><span>{v.preps.join(', ') || '—'}</span></div>)}
+        </Card>
+      ))}
+    </SheetFrame>
   )
 }
 
