@@ -4,7 +4,9 @@ export type Status = 'booked' | 'came' | 'cancelled' | 'noshow'
 export type Payment = 'cash' | 'card' | 'transfer' | 'cert'
 
 /** phone хранится цифрами: 79991234567 */
-export interface Client { id: number; name: string; phone: string; birthday: string; skinType: string; contra: string; notes: string }
+/** procedures может отсутствовать у клиентов, заведённых до его появления — читать как c.procedures ?? [] */
+export interface Client { id: number; name: string; phone: string; birthday: string; procedures?: string[]; contra: string }
+export const PROCEDURES = ['Ботокс', 'Губы', 'Био', 'Липолитик']
 export interface Service { id: number; name: string; price: number; duration: number }
 export interface Visit {
   id: number; clientId: number; date: string; time: string; service: string; price: number

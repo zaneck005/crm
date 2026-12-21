@@ -1,9 +1,8 @@
 import { useState } from 'react'
-import { db, type Cert, type Client, type Payment, type Service, type Status, type Visit } from './db'
+import { db, PROCEDURES, type Cert, type Client, type Payment, type Service, type Status, type Visit } from './db'
 import { addMonths, certInfo, certProblem, fmtDate, fmtPhone, matchClient, normCert, today } from './logic'
 import { CERT, Field, money, PAY, PhoneInput, SheetFrame, STATUS, useData, useSheet } from './ui'
 
-const SKIN = ['Нормальная', 'Сухая', 'Жирная', 'Комбинированная', 'Чувствительная']
 const ask = (q: string) => window.confirm(q)
 
 // ================= Запись =================
@@ -47,7 +46,7 @@ export function VisitForm({ visit, preset, newClient }: { visit?: Visit; preset?
     const p = prep.trim()
     const preps = p && !v.preps.includes(p) ? [...v.preps, p] : v.preps
     const clientId = nc
-      ? await db.clients.add({ name: nc.name.trim(), phone: nc.phone, birthday: '', skinType: '', contra: '', notes: '' })
+      ? await db.clients.add({ name: nc.name.trim(), phone: nc.phone, birthday: '', procedures: [], contra: '' })
       : client!.id
     await db.visits.put({ ...v, clientId, certNumber, preps } as Visit)
     close(null)
@@ -148,7 +147,10 @@ function ClientPicker({ clients, value, onPick, onNew }: { clients: Client[]; va
 // ================= Клиент =================
 export function ClientForm({ client }: { client?: Client }) {
   const close = useSheet()
-  const [c, setC] = useState<Omit<Client, 'id'> & { id?: number }>(client ?? { name: '', phone: '', birthday: '', skinType: '', contra: '', notes: '' })
+  const [c, setC] = useState<Omit<Client, 'id'> & { id?: number }>(client ?? { name: '', phone: '', birthday: '', procedures: [], contra: '' })
+  const procs = c.procedures ?? []
+  const setProc = (i: number, p: string) => set({ procedures: procs.map((x, j) => (j === i ? p : x)) })
+  const free = (keep?: string) => PROCEDURES.filter(p => p === keep || !procs.includes(p))
   const [err, setErr] = useState('')
   const set = (p: Partial<Client>) => setC(x => ({ ...x, ...p }))
 
@@ -172,12 +174,25 @@ export function ClientForm({ client }: { client?: Client }) {
         <Field label="Имя и фамилия"><input value={c.name} onChange={e => set({ name: e.target.value })} /></Field>
         <Field label="Телефон"><PhoneInput value={c.phone} onChange={phone => set({ phone })} /></Field>
         <Field label="Дата рождения"><input type="date" value={c.birthday} onChange={e => set({ birthday: e.target.value })} /></Field>
-        <Field label="Тип кожи"><input list="skin" value={c.skinType} onChange={e => set({ skinType: e.target.value })} /></Field>
-        <datalist id="skin">{SKIN.map(s => <option key={s} value={s} />)}</datalist>
+      </div>
+      <div className="group">
+        <span className="label pad">Процедуры</span>
+        {procs.map((p, i) => (
+          <div className="row pad" key={i}>
+            <select value={p} onChange={e => setProc(i, e.target.value)}>
+              {free(p).map(x => <option key={x}>{x}</option>)}
+            </select>
+            <button className="link" aria-label="Убрать процедуру" onClick={() => set({ procedures: procs.filter((_, j) => j !== i) })}>✕</button>
+          </div>
+        ))}
+        {free().length > 0 && (
+          <button className="link pad" onClick={() => set({ procedures: [...procs, free()[0]] })}>
+            {procs.length ? '+ Добавить ещё процедуру' : '+ Добавить процедуру'}
+          </button>
+        )}
       </div>
       <div className="group">
         <Field label="Противопоказания и аллергии"><textarea className="red" rows={3} value={c.contra} onChange={e => set({ contra: e.target.value })} /></Field>
-        <Field label="Заметки"><textarea rows={3} value={c.notes} onChange={e => set({ notes: e.target.value })} /></Field>
       </div>
       {client && <button className="btn danger" onClick={del}>Удалить клиента</button>}
     </SheetFrame>

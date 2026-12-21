@@ -173,7 +173,7 @@ export function Clients() {
       <Card empty={d.clients.length ? 'Никого не нашлось' : 'Клиентов пока нет — нажмите +'}>
         {list.map(x => (
           <div className="item" key={x.id} role="button" tabIndex={0} onClick={() => setOpen(x.id)}>
-            <div className="grow"><b>{x.name}</b><small>{fmtPhone(x.phone)}</small></div>
+            <div className="grow"><b>{x.name}</b><small>{[fmtPhone(x.phone), ...(x.procedures ?? [])].filter(Boolean).join(' · ')}</small></div>
             {x.contra && <span className="badge red">!</span>}
             <span className="chev">›</span>
           </div>
@@ -203,9 +203,8 @@ function ClientCard({ c, d, onBack }: { c: Client; d: Data; onBack: () => void }
         <div className="card">
           {kv('Телефон', fmtPhone(c.phone))}
           {kv('Дата рождения', fmtDate(c.birthday))}
-          {kv('Тип кожи', c.skinType)}
-          {c.notes && <div className="note pre">{c.notes}</div>}
-          {!c.phone && !c.birthday && !c.skinType && !c.notes && <div className="empty">Нажмите «Изменить», чтобы заполнить карточку</div>}
+          {kv('Процедуры', (c.procedures ?? []).join(', '))}
+          {!c.phone && !c.birthday && !c.procedures?.length && <div className="empty">Нажмите «Изменить», чтобы заполнить карточку</div>}
         </div>
         <Card title="История визитов" empty="Визитов пока нет">
           {history.map(v => <VisitRow key={v.id} v={v} d={d} dateLabel={fmtDate(v.date)} />)}
