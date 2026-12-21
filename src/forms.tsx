@@ -178,6 +178,7 @@ export function ClientForm({ client }: { client?: Client }) {
       <div className="group">
         <Field label="Имя и фамилия"><input value={c.name} onChange={e => set({ name: e.target.value })} /></Field>
         <Field label="Телефон"><PhoneInput value={c.phone} onChange={phone => set({ phone })} /></Field>
+        <Field label="Ссылка на профиль в MAX (если есть)"><input type="url" placeholder="https://max.ru/u/..." value={c.max ?? ''} onChange={e => set({ max: e.target.value.trim() })} /></Field>
         <div className="row2">
           <Field label="Дата приёма"><input type="date" value={c.visitDate ?? ''} onChange={e => set({ visitDate: e.target.value })} /></Field>
           <Field label="Сумма за этот день, ₽"><input type="number" inputMode="numeric" value={c.payments?.[day] || ''} onChange={e => setPay(e.target.value)} /></Field>

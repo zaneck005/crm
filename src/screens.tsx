@@ -5,7 +5,7 @@ import {
   addMonths, dayRevenue, total, nextCertNumber, normCert, parseBackup, today, type Backup, type CertState,
 } from './logic'
 import { CertForm, ClientForm, ServiceForm, VisitForm } from './forms'
-import { AddBtn, CERT, money, Search, Seg, SheetFrame, STATUS, useData, useSheet, type Data } from './ui'
+import { AddBtn, CERT, Icons, money, Search, Seg, SheetFrame, STATUS, useData, useSheet, type Data } from './ui'
 
 const Page = ({ title, sub, action, children }: { title: string; sub?: string; action?: ReactNode; children: ReactNode }) => (
   <>
@@ -184,10 +184,14 @@ function ClientCard({ c, d, onBack }: { c: Client; d: Data; onBack: () => void }
       <Page title={c.name} action={<button className="link" onClick={() => sheet(<ClientForm client={c} />)}>Изменить</button>}>
         {c.contra && <div className="alert pre"><b>Противопоказания и аллергии</b><br />{c.contra}</div>}
         <div className="actions">
-          <a className={c.phone ? '' : 'off'} href={c.phone ? 'tel:+' + c.phone : undefined}>Позвонить</a>
-          <a className={c.phone ? '' : 'off'} href={c.phone ? 'https://wa.me/' + c.phone : undefined} target="_blank" rel="noreferrer">WhatsApp</a>
-          <button onClick={() => sheet(<HistorySheet c={c} visits={history} />)}>История приёмов</button>
+          <a className={c.phone ? '' : 'off'} href={c.phone ? 'tel:+' + c.phone : undefined}>{Icons.phone}Позвонить</a>
+          <a className={'wa' + (c.phone ? '' : ' off')} href={c.phone ? 'https://wa.me/' + c.phone : undefined} target="_blank" rel="noreferrer">{Icons.chat}WhatsApp</a>
+          <a className={'tg' + (c.phone ? '' : ' off')} href={c.phone ? 'https://t.me/+' + c.phone : undefined} target="_blank" rel="noreferrer">{Icons.plane}Telegram</a>
+          <a className={'mx' + (c.max || c.phone ? '' : ' off')} href={c.max || 'https://web.max.ru/'} target="_blank" rel="noreferrer"
+            onClick={() => { if (!c.max) navigator.clipboard?.writeText('+' + c.phone).catch(() => {}) }}>{Icons.max}MAX</a>
+          <button className="wide" onClick={() => sheet(<HistorySheet c={c} visits={history} />)}>{Icons.visits}История приёмов</button>
         </div>
+        {!c.max && c.phone && <p className="muted hint">MAX: номер скопируется — вставьте его в поиск. Или добавьте ссылку на профиль в «Изменить».</p>}
         <div className="card">
           {kv('Телефон', fmtPhone(c.phone))}
           {kv('Дата приёма', fmtDate(c.visitDate ?? ''))}
