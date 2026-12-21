@@ -1,8 +1,8 @@
 import { useState, type ChangeEvent, type ReactNode } from 'react'
 import { db, procLabel, procsOf, type Cert, type Client, type Visit } from './db'
 import {
-  addDays, APP, certInfo, clientHistory, certProblem, fmtDate, fmtDay, fmtPhone, fmtShort, matchClient,
-  monthRevenue, nextCertNumber, normCert, parseBackup, today, type Backup, type CertState,
+  addDays, APP, certInfo, clientHistory, certProblem, fmtDate, fmtDay, fmtPhone, matchClient,
+  addMonths, dayRevenue, total, nextCertNumber, normCert, parseBackup, today, type Backup, type CertState,
 } from './logic'
 import { CertForm, ClientForm, ServiceForm, VisitForm } from './forms'
 import { AddBtn, CERT, money, Search, Seg, SheetFrame, STATUS, useData, useSheet, type Data } from './ui'
@@ -52,36 +52,6 @@ function CertRow({ c, d }: { c: Cert; d: Data }) {
   )
 }
 
-// ================= Сегодня =================
-export function Today() {
-  const d = useData()
-  const t = today()
-  const todays = d.visits.filter(v => v.date === t && v.status !== 'cancelled').sort(byTime)
-  const week = d.visits.filter(v => v.date > t && v.date <= addDays(t, 7) && v.status === 'booked').sort(byTime)
-  const expiring = d.certs.filter(c => c.expires && c.expires <= addDays(t, 30) && certInfo(c, d.visits, t).state === 'active')
-    .sort((a, b) => a.expires.localeCompare(b.expires))
-  const month = new Date().toLocaleDateString('ru-RU', { month: 'long' })
-  const last = localStorage.lastBackup as string | undefined
-  const needBackup = d.clients.length > 0 && (!last || addDays(last, 7) < t)
-
-  return (
-    <Page title="Сегодня" sub={fmtDay(t)}>
-      {needBackup && <div className="warn">Резервную копию {last ? `не сохраняли с ${fmtDate(last)}` : 'ещё не сохраняли'}. Ещё → Сохранить копию.</div>}
-      <CertCheck d={d} />
-      <Card title="Записи на сегодня" empty="Сегодня записей нет">
-        {todays.map(v => <VisitRow key={v.id} v={v} d={d} onCame={() => db.visits.update(v.id, { status: 'came' })} />)}
-      </Card>
-      <Card title="Ближайшие 7 дней" empty="Записей нет">
-        {week.map(v => <VisitRow key={v.id} v={v} d={d} dateLabel={fmtShort(v.date)} />)}
-      </Card>
-      {expiring.length > 0 && <Card title="Сертификаты: срок кончается в течение 30 дней">{expiring.map(c => <CertRow key={c.id} c={c} d={d} />)}</Card>}
-      <Card title={`Выручка за ${month}`}>
-        <div className="stat">{money(monthRevenue(d.visits, t.slice(0, 7)))}<small>без визитов по сертификатам</small></div>
-      </Card>
-    </Page>
-  )
-}
-
 function CertCheck({ d }: { d: Data }) {
   const sheet = useSheet()
   const [q, setQ] = useState('')
@@ -114,35 +84,63 @@ function CertCheck({ d }: { d: Data }) {
   )
 }
 
-// ================= Записи =================
-type VF = 'up' | 'month' | 'past' | 'all'
-export function Visits() {
+// ================= Выручка =================
+const WD = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс']
+const num = (n: number) => n.toLocaleString('ru-RU')
+
+export function Calendar() {
   const d = useData()
   const sheet = useSheet()
-  const [f, setF] = useState<VF>('up')
-  const [q, setQ] = useState('')
   const t = today()
-  const s = q.trim().toLowerCase()
-  const list = d.visits
-    .filter(v => f === 'up' ? v.date >= t : f === 'month' ? v.date.startsWith(t.slice(0, 7)) : f === 'past' ? v.date < t : true)
-    .filter(v => !s || [d.cmap.get(v.clientId)?.name, v.service, ...v.preps].some(x => x?.toLowerCase().includes(s)))
-    .sort(byTime)
-  const groups = new Map<string, Visit[]>() // не Map.groupBy: его нет в iOS до 17.4
-  list.forEach(v => groups.set(v.date, [...(groups.get(v.date) ?? []), v]))
-  const days = [...groups]
-  if (f === 'past' || f === 'all') days.reverse()
+  const [ym, setYm] = useState(t.slice(0, 7))
+  const rev = dayRevenue(d.clients)
+  const [y, m] = ym.split('-').map(Number)
+  const first = new Date(y, m - 1, 1)
+  const days = Array.from({ length: new Date(y, m, 0).getDate() }, (_, i) => `${ym}-${String(i + 1).padStart(2, '0')}`)
+  const sumOf = (day: string) => total((rev.get(day) ?? []).map(x => x.sum))
+  const go = (n: number) => setYm(addMonths(ym + '-01', n).slice(0, 7))
+  const last = localStorage.lastBackup as string | undefined
+  const needBackup = d.clients.length > 0 && (!last || addDays(last, 7) < t)
 
   return (
-    <Page title="Записи" action={<AddBtn onClick={() => sheet(<VisitForm />)} />}>
-      <Seg value={f} onChange={setF} options={[['up', 'Предстоящие'], ['month', 'Месяц'], ['past', 'Прошедшие'], ['all', 'Все']]} />
-      <Search value={q} onChange={setQ} placeholder="Клиент, услуга или препарат" />
-      {!days.length && <div className="empty">Записей нет</div>}
-      {days.map(([day, vs]) => (
-        <Card key={day} title={fmtDay(day) + (day.slice(0, 4) !== t.slice(0, 4) ? ' ' + day.slice(0, 4) : '')}>
-          {vs.map(v => <VisitRow key={v.id} v={v} d={d} />)}
-        </Card>
-      ))}
+    <Page title="Выручка">
+      {needBackup && <div className="warn">Резервную копию {last ? `не сохраняли с ${fmtDate(last)}` : 'ещё не сохраняли'}. Ещё → Сохранить копию.</div>}
+      <div className="between">
+        <button className="link" aria-label="Прошлый месяц" onClick={() => go(-1)}>‹ Назад</button>
+        <b className="month">{first.toLocaleDateString('ru-RU', { month: 'long' })} {y}</b>
+        <button className="link" aria-label="Следующий месяц" onClick={() => go(1)}>Вперёд ›</button>
+      </div>
+      <div className="cal">
+        {WD.map(w => <div className="wd" key={w}>{w}</div>)}
+        {Array.from({ length: (first.getDay() + 6) % 7 }, (_, i) => <div key={'e' + i} />)}
+        {days.map(day => {
+          const s = sumOf(day)
+          return (
+            <button key={day} className={(s ? 'has ' : '') + (day === t ? 'now' : '')}
+              onClick={() => sheet(<DaySheet date={day} rows={rev.get(day) ?? []} />)}>
+              {+day.slice(8)}{s > 0 && <small>{num(s)}</small>}
+            </button>
+          )
+        })}
+      </div>
+      <Card title="Итого за месяц"><div className="stat">{money(total(days.map(sumOf)))}</div></Card>
     </Page>
+  )
+}
+
+function DaySheet({ date, rows }: { date: string; rows: { c: Client; sum: number }[] }) {
+  return (
+    <SheetFrame title={fmtDay(date)}>
+      <Card empty="В этот день сумм нет">
+        {rows.map(({ c, sum }) => (
+          <div className="item" key={c.id}>
+            <div className="grow"><b>{c.name}</b><small>{fmtPhone(c.phone)}</small></div>
+            <b>{money(sum)}</b>
+          </div>
+        ))}
+      </Card>
+      {rows.length > 0 && <Card title="Итого за день"><div className="stat">{money(total(rows.map(x => x.sum)))}</div></Card>}
+    </SheetFrame>
   )
 }
 
@@ -177,6 +175,7 @@ function ClientCard({ c, d, onBack }: { c: Client; d: Data; onBack: () => void }
   const history = d.visits.filter(v => v.clientId === c.id).sort(byTime).reverse()
   const used = new Set(history.map(v => v.certNumber).filter(Boolean))
   const certs = d.certs.filter(x => (c.phone && x.phone === c.phone) || used.has(x.number))
+  const spent = total(Object.values(c.payments ?? {}))
   const kv = (k: string, v: string) => v && <div className="kv"><span>{k}</span><span>{v}</span></div>
 
   return (
@@ -187,18 +186,18 @@ function ClientCard({ c, d, onBack }: { c: Client; d: Data; onBack: () => void }
         <div className="actions">
           <a className={c.phone ? '' : 'off'} href={c.phone ? 'tel:+' + c.phone : undefined}>Позвонить</a>
           <a className={c.phone ? '' : 'off'} href={c.phone ? 'https://wa.me/' + c.phone : undefined} target="_blank" rel="noreferrer">WhatsApp</a>
-          <button onClick={() => sheet(<VisitForm preset={{ clientId: c.id }} />)}>Новая запись</button>
+          <button onClick={() => sheet(<HistorySheet c={c} visits={history} />)}>История приёмов</button>
         </div>
-        <button className="btn ghost" style={{ margin: "0 0 14px" }} onClick={() => sheet(<HistorySheet c={c} visits={history} />)}>История приёмов</button>
         <div className="card">
           {kv('Телефон', fmtPhone(c.phone))}
           {kv('Дата приёма', fmtDate(c.visitDate ?? ''))}
           {kv('Процедуры', procsOf(c).map(procLabel).join(', '))}
+          {kv('Потрачено за всё время', spent ? money(spent) : '')}
           {!c.phone && !c.visitDate && !c.procedures?.length && <div className="empty">Нажмите «Изменить», чтобы заполнить карточку</div>}
         </div>
-        <Card title="История визитов" empty="Визитов пока нет">
+        {history.length > 0 && <Card title="Записи по сертификатам">
           {history.map(v => <VisitRow key={v.id} v={v} d={d} dateLabel={fmtDate(v.date)} />)}
-        </Card>
+        </Card>}
         {certs.length > 0 && <Card title="Сертификаты">{certs.map(x => <CertRow key={x.id} c={x} d={d} />)}</Card>}
       </Page>
     </>
@@ -206,7 +205,7 @@ function ClientCard({ c, d, onBack }: { c: Client; d: Data; onBack: () => void }
 }
 
 function HistorySheet({ c, visits }: { c: Client; visits: Visit[] }) {
-  const h = clientHistory(procsOf(c), visits)
+  const h = clientHistory(procsOf(c), visits, c.payments)
   return (
     <SheetFrame title={'История: ' + c.name}>
       {!h.length && <div className="empty">Приёмов пока нет</div>}
@@ -214,6 +213,7 @@ function HistorySheet({ c, visits }: { c: Client; visits: Visit[] }) {
         <Card key={x.date} title={x.date ? fmtDate(x.date) : 'Без даты'}>
           {x.procs.map((p, i) => <div className="kv" key={'p' + i}><span>{p.name}</span><span>{p.prep || '—'}</span></div>)}
           {x.visits.map(v => <div className="kv" key={v.id}><span>{v.service || 'Запись'} · {STATUS[v.status]}</span><span>{v.preps.join(', ') || '—'}</span></div>)}
+          {x.sum > 0 && <div className="kv"><span>Стоимость за день</span><b>{money(x.sum)}</b></div>}
         </Card>
       ))}
     </SheetFrame>
@@ -235,6 +235,7 @@ export function Certs() {
 
   return (
     <Page title="Сертификаты" action={<AddBtn onClick={add} />}>
+      <CertCheck d={d} />
       <Seg value={f} onChange={setF} options={[['all', 'Все'], ['active', 'Действуют'], ['booked', 'Запись'], ['used', 'Исп.'], ['expired', 'Истекли']]} />
       <Search value={q} onChange={setQ} placeholder="Номер, владелец, телефон" />
       <Card empty={d.certs.length ? 'Ничего не нашлось' : 'Сертификатов пока нет — нажмите +'}>

@@ -1,14 +1,13 @@
 ﻿import { useEffect, useState, type ReactNode } from 'react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
-import { Certs, Clients, More, Today, Visits } from './screens'
+import { Calendar, Certs, Clients, More } from './screens'
 import { Icons, SheetCtx } from './ui'
 
 const ios = /iPhone|iPad|iPod/.test(navigator.userAgent)
 const installed = (navigator as { standalone?: boolean }).standalone === true || matchMedia('(display-mode: standalone)').matches
 
 const TABS = [
-  ['Сегодня', Today, Icons.today],
-  ['Записи', Visits, Icons.visits],
+  ['Выручка', Calendar, Icons.visits],
   ['Клиенты', Clients, Icons.clients],
   ['Сертификаты', Certs, Icons.certs],
   ['Ещё', More, Icons.more],

@@ -12,9 +12,10 @@ export const fmtDay = (s: string) => at(s).toLocaleDateString('ru-RU', { weekday
 export const fmtShort = (s: string) => at(s).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })
 
 /** История приёмов клиента: по датам, новые сверху, «без даты» в конце */
-export function clientHistory(procs: Proc[], visits: Visit[]) {
-  const m = new Map<string, { procs: Proc[]; visits: Visit[] }>()
-  const at = (d: string) => m.get(d) ?? m.set(d, { procs: [], visits: [] }).get(d)!
+export function clientHistory(procs: Proc[], visits: Visit[], payments: Record<string, number> = {}) {
+  const m = new Map<string, { procs: Proc[]; visits: Visit[]; sum: number }>()
+  const at = (d: string) => m.get(d) ?? m.set(d, { procs: [], visits: [], sum: 0 }).get(d)!
+  for (const [d, sum] of Object.entries(payments)) at(d).sum = sum
   for (const p of procs) at(p.date ?? '').procs.push(p)
   for (const v of visits) if (v.status !== 'cancelled') at(v.date).visits.push(v)
   return [...m].sort(([a], [b]) => (!a ? 1 : !b ? -1 : b.localeCompare(a))).map(([date, x]) => ({ date, ...x }))
@@ -79,9 +80,14 @@ export function certProblem(c: Cert | undefined, number: string, visits: Visit[]
 }
 
 // ---------- деньги ----------
-/** Выручка: только визиты «пришла», без оплаты сертификатом. ym = «ГГГГ-ММ» */
-export const monthRevenue = (visits: Visit[], ym: string) =>
-  visits.filter(v => v.status === 'came' && v.payment !== 'cert' && v.date.startsWith(ym)).reduce((s, v) => s + (v.price || 0), 0)
+/** Выручка по дням — из сумм в карточках клиентов: дата → [{ клиент, сумма }] */
+export function dayRevenue(clients: Client[]) {
+  const m = new Map<string, { c: Client; sum: number }[]>()
+  for (const c of clients) for (const [date, sum] of Object.entries(c.payments ?? {}))
+    if (sum > 0) m.set(date, [...(m.get(date) ?? []), { c, sum }])
+  return m
+}
+export const total = (xs: number[]) => xs.reduce((s, x) => s + x, 0)
 
 // ---------- резервные копии ----------
 export const APP = 'crm-kosmetolog'

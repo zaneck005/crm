@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ALL_PREPS, db, PROCEDURES, procsOf, type Proc, type Cert, type Client, type Payment, type Service, type Status, type Visit } from './db'
-import { addMonths, certInfo, certProblem, fmtDate, fmtPhone, matchClient, normCert, today } from './logic'
+import { addMonths, certInfo, total, certProblem, fmtDate, fmtPhone, matchClient, normCert, today } from './logic'
 import { CERT, Field, money, PAY, PhoneInput, SheetFrame, STATUS, useData, useSheet } from './ui'
 
 const ask = (q: string) => window.confirm(q)
@@ -147,15 +147,21 @@ function ClientPicker({ clients, value, onPick, onNew }: { clients: Client[]; va
 // ================= Клиент =================
 export function ClientForm({ client }: { client?: Client }) {
   const close = useSheet()
-  const [c, setC] = useState<Omit<Client, 'id'> & { id?: number }>(client ?? { name: '', phone: '', visitDate: '', procedures: [], contra: '' })
+  const [c, setC] = useState<Omit<Client, 'id'> & { id?: number }>(() => ({ name: '', visitDate: '', procedures: [], contra: '', ...client, phone: client?.phone || '7' }))
   const procs = procsOf(c)
   const setProc = (i: number, p: Proc) => set({ procedures: procs.map((x, j) => (j === i ? p : x)) })
   const [err, setErr] = useState('')
   const set = (p: Partial<Client>) => setC(x => ({ ...x, ...p }))
+  const day = c.visitDate || today()
+  const setPay = (v: string) => {
+    const payments = { ...c.payments }
+    if (+v > 0) payments[day] = +v; else delete payments[day]
+    set({ visitDate: day, payments })
+  }
 
   async function save() {
     if (!c.name.trim()) return setErr('Введите имя')
-    await db.clients.put({ ...c, name: c.name.trim() } as Client)
+    await db.clients.put({ ...c, name: c.name.trim(), phone: c.phone === '7' ? '' : c.phone } as Client)
     close(null)
   }
   async function del() {
@@ -172,7 +178,10 @@ export function ClientForm({ client }: { client?: Client }) {
       <div className="group">
         <Field label="Имя и фамилия"><input value={c.name} onChange={e => set({ name: e.target.value })} /></Field>
         <Field label="Телефон"><PhoneInput value={c.phone} onChange={phone => set({ phone })} /></Field>
-        <Field label="Дата приёма"><input type="date" value={c.visitDate ?? ''} onChange={e => set({ visitDate: e.target.value })} /></Field>
+        <div className="row2">
+          <Field label="Дата приёма"><input type="date" value={c.visitDate ?? ''} onChange={e => set({ visitDate: e.target.value })} /></Field>
+          <Field label="Сумма за этот день, ₽"><input type="number" inputMode="numeric" value={c.payments?.[day] || ''} onChange={e => setPay(e.target.value)} /></Field>
+        </div>
       </div>
       <div className="group">
         <span className="label pad">Процедуры</span>
@@ -197,6 +206,7 @@ export function ClientForm({ client }: { client?: Client }) {
       <div className="group">
         <Field label="Противопоказания и аллергии"><textarea className="red" rows={3} value={c.contra} onChange={e => set({ contra: e.target.value })} /></Field>
       </div>
+      <div className="group"><div className="kv"><span>Итого за всё время</span><b>{money(total(Object.values(c.payments ?? {})))}</b></div></div>
       {client && <button className="btn danger" onClick={del}>Удалить клиента</button>}
     </SheetFrame>
   )

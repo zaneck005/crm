@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { certInfo, certProblem, clientHistory, fmtPhone, monthRevenue, nextCertNumber, normCert, normPhone, parseBackup } from './logic.ts'
+import { certInfo, certProblem, clientHistory, dayRevenue, fmtPhone, total, nextCertNumber, normCert, normPhone, parseBackup } from './logic.ts'
 import type { Cert, Client, Visit } from './db'
 
 const cert: Cert = { id: 1, number: '2026-0001', owner: 'Ольга', phone: '79990000000', service: 'Чистка', amount: 3000, issued: '2026-01-01', expires: '2099-12-31', buyer: '', notes: '' }
@@ -36,8 +36,10 @@ test('телефон', () => {
 })
 
 test('выручка', () => {
-  const vs = [visit({ status: 'came', payment: 'cash', price: 2000 }), visit({ status: 'came', payment: 'cert' }), visit({ status: 'booked', payment: 'card' })]
-  assert.equal(monthRevenue(vs, '2026-12'), 2000)
+  const cs = [{ id: 1, name: 'А', payments: { '2026-12-01': 3000, '2026-12-02': 0 } }, { id: 2, name: 'Б', payments: { '2026-12-01': 2000 } }, { id: 3, name: 'В' }] as unknown as Client[]
+  const r = dayRevenue(cs)
+  assert.deepEqual([...r.keys()], ['2026-12-01'])
+  assert.equal(total(r.get('2026-12-01')!.map(x => x.sum)), 5000)
 })
 
 test('резервная копия', () => {
@@ -52,5 +54,6 @@ test('история приёмов', () => {
   const h = clientHistory([{ name: 'Губы', prep: 'Стилаж', date: '2026-01-05' }, { name: 'Ботокс', prep: '' }],
     [v('2026-03-01'), v('2026-01-05'), v('2026-02-01', 'cancelled')])
   assert.deepEqual(h.map(x => x.date), ['2026-03-01', '2026-01-05', ''])
+  assert.equal(clientHistory([], [], { '2026-04-01': 500 })[0].sum, 500)
   assert.equal(h[1].procs.length + h[1].visits.length, 2)
 })
