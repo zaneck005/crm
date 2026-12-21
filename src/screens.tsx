@@ -1,5 +1,5 @@
 import { useState, type ChangeEvent, type ReactNode } from 'react'
-import { db, type Cert, type Client, type Visit } from './db'
+import { db, procLabel, procsOf, type Cert, type Client, type Visit } from './db'
 import {
   addDays, APP, certInfo, certProblem, daysToBirthday, fmtDate, fmtDay, fmtPhone, fmtShort, matchClient,
   monthRevenue, nextCertNumber, normCert, parseBackup, today, type Backup, type CertState,
@@ -173,7 +173,7 @@ export function Clients() {
       <Card empty={d.clients.length ? 'Никого не нашлось' : 'Клиентов пока нет — нажмите +'}>
         {list.map(x => (
           <div className="item" key={x.id} role="button" tabIndex={0} onClick={() => setOpen(x.id)}>
-            <div className="grow"><b>{x.name}</b><small>{[fmtPhone(x.phone), ...(x.procedures ?? [])].filter(Boolean).join(' · ')}</small></div>
+            <div className="grow"><b>{x.name}</b><small>{[fmtPhone(x.phone), ...procsOf(x).map(p => p.name)].filter(Boolean).join(' · ')}</small></div>
             {x.contra && <span className="badge red">!</span>}
             <span className="chev">›</span>
           </div>
@@ -203,7 +203,7 @@ function ClientCard({ c, d, onBack }: { c: Client; d: Data; onBack: () => void }
         <div className="card">
           {kv('Телефон', fmtPhone(c.phone))}
           {kv('Дата рождения', fmtDate(c.birthday))}
-          {kv('Процедуры', (c.procedures ?? []).join(', '))}
+          {kv('Процедуры', procsOf(c).map(procLabel).join(', '))}
           {!c.phone && !c.birthday && !c.procedures?.length && <div className="empty">Нажмите «Изменить», чтобы заполнить карточку</div>}
         </div>
         <Card title="История визитов" empty="Визитов пока нет">

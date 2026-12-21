@@ -4,9 +4,21 @@ export type Status = 'booked' | 'came' | 'cancelled' | 'noshow'
 export type Payment = 'cash' | 'card' | 'transfer' | 'cert'
 
 /** phone хранится цифрами: 79991234567 */
-/** procedures может отсутствовать у клиентов, заведённых до его появления — читать как c.procedures ?? [] */
-export interface Client { id: number; name: string; phone: string; birthday: string; procedures?: string[]; contra: string }
-export const PROCEDURES = ['Ботокс', 'Губы', 'Био', 'Липолитик']
+/** procedures: в ранней версии — просто названия строками; читать только через procsOf() */
+export interface Client { id: number; name: string; phone: string; birthday: string; procedures?: (Proc | string)[]; contra: string }
+export interface Proc { name: string; prep: string }
+
+/** Процедуры и препараты к каждой */
+export const PROCEDURES: Record<string, string[]> = {
+  'Ботокс': ['Релатокс', 'Диспорт', 'Ботулакс', 'RF', 'Набота'],
+  'Губы': ['Стилаж', 'Белотеро', 'Дермалекс'],
+  'Био': ['Дельфинья кожа', 'Реви Стронг', 'Мезо Вартон', 'Принетс'],
+  'Липолитик': ['Стройность', 'Меза скульптор'],
+}
+export const ALL_PREPS = Object.values(PROCEDURES).flat()
+export const procsOf = (c: { procedures?: (Proc | string)[] }): Proc[] =>
+  (c.procedures ?? []).map(p => (typeof p === 'string' ? { name: p, prep: '' } : p))
+export const procLabel = (p: Proc) => (p.prep ? `${p.name} (${p.prep})` : p.name)
 export interface Service { id: number; name: string; price: number; duration: number }
 export interface Visit {
   id: number; clientId: number; date: string; time: string; service: string; price: number

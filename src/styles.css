@@ -72,6 +72,7 @@ textarea.red { color: var(--red); }
 .label { padding-top: 10px; }
 .group > :last-child { border-bottom: 0; }
 .row { display: flex; gap: 8px; align-items: center; padding-top: 4px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.row select { flex: 1; min-width: 0; background-color: var(--fill); background-position: right 8px center; border-radius: 8px; padding: 6px 24px 6px 10px; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; }
 .row2 .field:first-child { border-right: 1px solid var(--line); }
 .row2.gap { gap: 8px; }

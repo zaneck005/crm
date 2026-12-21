@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { db, PROCEDURES, type Cert, type Client, type Payment, type Service, type Status, type Visit } from './db'
+import { ALL_PREPS, db, PROCEDURES, procsOf, type Proc, type Cert, type Client, type Payment, type Service, type Status, type Visit } from './db'
 import { addMonths, certInfo, certProblem, fmtDate, fmtPhone, matchClient, normCert, today } from './logic'
 import { CERT, Field, money, PAY, PhoneInput, SheetFrame, STATUS, useData, useSheet } from './ui'
 
@@ -21,7 +21,7 @@ export function VisitForm({ visit, preset, newClient }: { visit?: Visit; preset?
   const [warn, setWarn] = useState('')
   const set = (p: Partial<Draft>) => setV(x => ({ ...x, ...p }))
   const client = d.cmap.get(v.clientId)
-  const hints = [...new Set(d.visits.flatMap(x => x.preps))].sort()
+  const hints = [...new Set([...ALL_PREPS, ...d.visits.flatMap(x => x.preps)])].sort()
 
   const addPrep = () => {
     const p = prep.trim()
@@ -148,9 +148,9 @@ function ClientPicker({ clients, value, onPick, onNew }: { clients: Client[]; va
 export function ClientForm({ client }: { client?: Client }) {
   const close = useSheet()
   const [c, setC] = useState<Omit<Client, 'id'> & { id?: number }>(client ?? { name: '', phone: '', birthday: '', procedures: [], contra: '' })
-  const procs = c.procedures ?? []
-  const setProc = (i: number, p: string) => set({ procedures: procs.map((x, j) => (j === i ? p : x)) })
-  const free = (keep?: string) => PROCEDURES.filter(p => p === keep || !procs.includes(p))
+  const procs = procsOf(c)
+  const setProc = (i: number, p: Proc) => set({ procedures: procs.map((x, j) => (j === i ? p : x)) })
+  const free = (keep?: string) => Object.keys(PROCEDURES).filter(p => p === keep || !procs.some(x => x.name === p))
   const [err, setErr] = useState('')
   const set = (p: Partial<Client>) => setC(x => ({ ...x, ...p }))
 
@@ -179,14 +179,19 @@ export function ClientForm({ client }: { client?: Client }) {
         <span className="label pad">Процедуры</span>
         {procs.map((p, i) => (
           <div className="row pad" key={i}>
-            <select value={p} onChange={e => setProc(i, e.target.value)}>
-              {free(p).map(x => <option key={x}>{x}</option>)}
+            <select value={p.name} onChange={e => setProc(i, { name: e.target.value, prep: '' })}>
+              {free(p.name).map(x => <option key={x}>{x}</option>)}
+            </select>
+            <select value={p.prep} onChange={e => setProc(i, { ...p, prep: e.target.value })}>
+              <option value="">— препарат —</option>
+              {p.prep && !PROCEDURES[p.name]?.includes(p.prep) && <option>{p.prep}</option>}
+              {(PROCEDURES[p.name] ?? []).map(x => <option key={x}>{x}</option>)}
             </select>
             <button className="link" aria-label="Убрать процедуру" onClick={() => set({ procedures: procs.filter((_, j) => j !== i) })}>✕</button>
           </div>
         ))}
         {free().length > 0 && (
-          <button className="link pad" onClick={() => set({ procedures: [...procs, free()[0]] })}>
+          <button className="link pad" onClick={() => set({ procedures: [...procs, { name: free()[0], prep: '' }] })}>
             {procs.length ? '+ Добавить ещё процедуру' : '+ Добавить процедуру'}
           </button>
         )}
