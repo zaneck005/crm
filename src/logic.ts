@@ -21,6 +21,14 @@ export function clientHistory(procs: Proc[], visits: Visit[], payments: Record<s
   return [...m].sort(([a], [b]) => (!a ? 1 : !b ? -1 : b.localeCompare(a))).map(([date, x]) => ({ date, ...x }))
 }
 
+/** Убрать приём за день: его процедуры и сумму. date '' — процедуры без даты */
+export function removeDay(procs: Proc[], payments: Record<string, number> = {}, date: string) {
+  const { [date]: _, ...rest } = payments
+  const left = procs.filter(p => (p.date ?? '') !== date)
+  const visitDate = [...left.map(p => p.date ?? ''), ...Object.keys(rest)].filter(Boolean).sort().pop() ?? ''
+  return { procedures: left, payments: rest, visitDate }
+}
+
 // ---------- телефон ----------
 export const digits = (s: string) => s.replace(/\D/g, '')
 export function normPhone(s: string) {

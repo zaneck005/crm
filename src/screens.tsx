@@ -2,7 +2,7 @@ import { useState, type ChangeEvent, type ReactNode } from 'react'
 import { db, procLabel, procsOf, type Cert, type Client, type Visit } from './db'
 import {
   addDays, APP, certInfo, clientHistory, certProblem, fmtDate, fmtDay, fmtPhone, matchClient,
-  addMonths, dayRevenue, total, nextCertNumber, normCert, parseBackup, today, type Backup, type CertState,
+  addMonths, dayRevenue, removeDay, total, nextCertNumber, normCert, parseBackup, today, type Backup, type CertState,
 } from './logic'
 import { AppointmentForm, CertForm, ClientForm, RecForm, ServiceForm, VisitForm } from './forms'
 import { AddBtn, CERT, Icons, money, Search, Seg, shareImage, SheetFrame, STATUS, useData, useSheet, type Data } from './ui'
@@ -225,8 +225,15 @@ function ClientCard({ c, d, onBack }: { c: Client; d: Data; onBack: () => void }
   )
 }
 
-function HistorySheet({ c, visits }: { c: Client; visits: Visit[] }) {
+function HistorySheet({ c: initial, visits: initialVisits }: { c: Client; visits: Visit[] }) {
+  const d = useData() // свежие данные: после удаления список сразу обновится
+  const c = d.cmap.get(initial.id) ?? initial
+  const visits = d.clients.length ? d.visits.filter(v => v.clientId === c.id) : initialVisits
   const h = clientHistory(procsOf(c), visits, c.payments)
+  const del = async (date: string) => {
+    if (!window.confirm(`Удалить приём ${date ? 'за ' + fmtDate(date) : 'без даты'}? Процедуры и сумма за этот день будут удалены.`)) return
+    await db.clients.update(c.id, removeDay(procsOf(c), c.payments, date))
+  }
   return (
     <SheetFrame title={'История: ' + c.name}>
       {!h.length && <div className="empty">Приёмов пока нет</div>}
@@ -235,6 +242,7 @@ function HistorySheet({ c, visits }: { c: Client; visits: Visit[] }) {
           {x.procs.map((p, i) => <div className="kv" key={'p' + i}><span>{p.name}</span><span>{p.prep || '—'}</span></div>)}
           {x.visits.map(v => <div className="kv" key={v.id}><span>{v.service || 'Запись'} · {STATUS[v.status]}</span><span>{v.preps.join(', ') || '—'}</span></div>)}
           {x.sum > 0 && <div className="kv"><span>Стоимость за день</span><b>{money(x.sum)}</b></div>}
+          {(x.procs.length > 0 || x.sum > 0) && <button className="link danger pad" onClick={() => del(x.date)}>Удалить этот приём</button>}
         </Card>
       ))}
     </SheetFrame>

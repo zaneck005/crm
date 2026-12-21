@@ -55,6 +55,7 @@ p { margin: 0 0 10px; line-height: 1.45; }
 .btn.ghost { background: var(--accent-soft); color: var(--accent); }
 .btn.danger { background: var(--red-soft); color: var(--red); margin-top: 8px; }
 .link { appearance: none; border: 0; background: none; color: var(--accent); font: inherit; font-size: 17px; padding: 10px 0; min-height: 44px; cursor: pointer; }
+.link.danger { color: var(--red); font-size: 15px; }
 .link.strong { font-weight: 700; }
 .add { appearance: none; border: 0; width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 26px; line-height: 1; cursor: pointer; }
 .actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }

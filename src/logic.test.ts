@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { certInfo, certProblem, clientHistory, dayRevenue, fmtPhone, total, nextCertNumber, normCert, normPhone, parseBackup } from './logic.ts'
+import { certInfo, certProblem, clientHistory, dayRevenue, removeDay, fmtPhone, total, nextCertNumber, normCert, normPhone, parseBackup } from './logic.ts'
 import type { Cert, Client, Visit } from './db'
 
 const cert: Cert = { id: 1, number: '2026-0001', owner: 'Ольга', phone: '79990000000', service: 'Чистка', amount: 3000, issued: '2026-01-01', expires: '2099-12-31', buyer: '', notes: '' }
@@ -56,4 +56,13 @@ test('история приёмов', () => {
   assert.deepEqual(h.map(x => x.date), ['2026-03-01', '2026-01-05', ''])
   assert.equal(clientHistory([], [], { '2026-04-01': 500 })[0].sum, 500)
   assert.equal(h[1].procs.length + h[1].visits.length, 2)
+})
+
+test('удаление приёма', () => {
+  const procs = [{ name: 'Губы', prep: '', date: '2026-01-05' }, { name: 'Ботокс', prep: '', date: '2026-02-01' }, { name: 'Био', prep: '' }]
+  const r = removeDay(procs, { '2026-02-01': 5000, '2026-01-05': 3000 }, '2026-02-01')
+  assert.deepEqual(r.procedures.map(p => p.name), ['Губы', 'Био'])
+  assert.deepEqual(r.payments, { '2026-01-05': 3000 })
+  assert.equal(r.visitDate, '2026-01-05')
+  assert.equal(removeDay(procs, {}, '').procedures.length, 2)
 })
