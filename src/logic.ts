@@ -30,12 +30,19 @@ export function removeDay(procs: Proc[], payments: Record<string, number> = {}, 
 }
 
 // ---------- картинки-рекомендации ----------
-export type RecKind = 'botox' | 'lips'
-export const REC_TITLE: Record<RecKind, string> = { botox: 'Рекомендации после ботокса', lips: 'Рекомендации для губ' }
-/** Какие рекомендации можно отправить: процедура «Ботокс» или «Губы» и указан любой препарат */
+export type RecKind = 'botox' | 'lips' | 'bio' | 'lipo'
+export const REC_TITLE: Record<RecKind, string> = {
+  botox: 'Рекомендации после ботокса', lips: 'Рекомендации для губ',
+  bio: 'Рекомендации после биоревитализации', lipo: 'Рекомендации после липолитика',
+}
+/** Процедура → рекомендация; после коррекции отправляется та же, что после самой процедуры */
+const REC_FOR: Record<string, RecKind> = {
+  'ботокс': 'botox', 'коррекция ботокс': 'botox', 'губы': 'lips', 'коррекция губ': 'lips', 'био': 'bio', 'липолитик': 'lipo',
+}
+/** Какие рекомендации можно отправить: есть картинка для процедуры и указан любой препарат */
 export function recKinds(procs: Proc[]): RecKind[] {
-  const has = (n: string) => procs.some(p => p.name.trim().toLowerCase() === n && p.prep.trim())
-  return [...(has('ботокс') ? ['botox' as const] : []), ...(has('губы') ? ['lips' as const] : [])]
+  const kinds = procs.filter(p => p.prep.trim()).map(p => REC_FOR[p.name.trim().toLowerCase()])
+  return [...new Set(kinds.filter(Boolean))]
 }
 /** Ссылка на чат по номеру; null — номера нет или он неполный */
 export function chatLink(app: 'wa' | 'tg', phone: string) {
@@ -77,7 +84,7 @@ export function firstName(full: string) {
 /** Обращение на картинке: жирная часть и обычный текст за ней */
 export function greeting(kind: RecKind, name: string) {
   const n = name.trim()
-  if (kind === 'botox') return { bold: n ? `${n}, здравствуйте!` : 'Здравствуйте!', text: '' }
+  if (kind !== 'lips') return { bold: n ? `${n}, здравствуйте!` : 'Здравствуйте!', text: '' }
   const rest = 'ближайшие дни губы будут меняться, и\u00a0мысли о\u00a0них тоже. Это нормально: отёк спадёт, а\u00a0результат оценим через 10–14\u00a0дней.'
   return n ? { bold: n + ',', text: 'в\u00a0' + rest } : { bold: '', text: 'В\u00a0' + rest }
 }
