@@ -29,6 +29,37 @@ export function removeDay(procs: Proc[], payments: Record<string, number> = {}, 
   return { procedures: left, payments: rest, visitDate }
 }
 
+// ---------- картинки-рекомендации ----------
+export type RecKind = 'botox' | 'lips'
+export const REC_TITLE: Record<RecKind, string> = { botox: 'Рекомендации после ботокса', lips: 'Рекомендации для губ' }
+/** Какие рекомендации можно отправить: процедура «Ботокс» или «Губы» и указан любой препарат */
+export function recKinds(procs: Proc[]): RecKind[] {
+  const has = (n: string) => procs.some(p => p.name.trim().toLowerCase() === n && p.prep.trim())
+  return [...(has('ботокс') ? ['botox' as const] : []), ...(has('губы') ? ['lips' as const] : [])]
+}
+/** Имя для обращения: первое слово, а если это явная фамилия («Иванова Анна») — второе */
+export function firstName(full: string) {
+  const [a = '', b] = full.trim().split(/\s+/)
+  return b && /.(ова|ева|ёва|ская|цкая)$/i.test(a) ? b : a
+}
+/** Обращение на картинке: жирная часть и обычный текст за ней */
+export function greeting(kind: RecKind, name: string) {
+  const n = name.trim()
+  if (kind === 'botox') return { bold: n ? `${n}, здравствуйте!` : 'Здравствуйте!', text: '' }
+  const rest = 'ближайшие дни губы будут меняться, и\u00a0мысли о\u00a0них тоже. Это нормально: отёк спадёт, а\u00a0результат оценим через 10–14\u00a0дней.'
+  return n ? { bold: n + ',', text: 'в\u00a0' + rest } : { bold: '', text: 'В\u00a0' + rest }
+}
+/** Разбивка на строки не шире maxW; первая строка начинается с отступа start */
+export function flowWords(text: string, maxW: number, start: number, width: (s: string) => number) {
+  const out = ['']
+  for (const w of text.split(' ').filter(Boolean)) {
+    const i = out.length - 1, line = out[i] ? out[i] + ' ' + w : w
+    if ((i ? 0 : start) + width(line) <= maxW || (!out[i] && (i || !start))) out[i] = line
+    else out.push(w)
+  }
+  return out
+}
+
 // ---------- телефон ----------
 export const digits = (s: string) => s.replace(/\D/g, '')
 export function normPhone(s: string) {

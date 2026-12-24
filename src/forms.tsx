@@ -1,9 +1,50 @@
-import { useState, type ChangeEvent } from 'react'
+import { useEffect, useState, type ChangeEvent } from 'react'
 import { ALL_PREPS, db, PROCEDURES, procsOf, type Proc, type Rec, type Cert, type Client, type Payment, type Service, type Status, type Visit } from './db'
-import { addMonths, certInfo, total, certProblem, fmtDate, fmtPhone, matchClient, normCert, today } from './logic'
-import { CERT, Field, money, PAY, PhoneInput, SheetFrame, shrinkImage, STATUS, useData, useSheet } from './ui'
+import { addMonths, certInfo, total, certProblem, firstName, fmtDate, fmtPhone, matchClient, normCert, REC_TITLE, recKinds, today, type RecKind } from './logic'
+import { drawRec } from './rec'
+import { CERT, Field, money, PAY, PhoneInput, shareImage, SheetFrame, shrinkImage, STATUS, useData, useSheet } from './ui'
 
 const ask = (q: string) => window.confirm(q)
+
+// ================= Кнопка «Отправить рекомендацию» =================
+/** Видна, только когда выбрана процедура «Ботокс» или «Губы» и указан препарат */
+function RecSend({ procs, clientName }: { procs: Proc[]; clientName: string }) {
+  const kinds = recKinds(procs)
+  const [name, setName] = useState(() => firstName(clientName))
+  const [imgs, setImgs] = useState<Partial<Record<RecKind, string>>>({})
+  const [err, setErr] = useState('')
+  const key = kinds.join()
+
+  // картинка готовится заранее: iOS открывает «Поделиться» только сразу по нажатию
+  useEffect(() => {
+    let live = true
+    setImgs({}); setErr('')
+    if (!key) return
+    const t = setTimeout(async () => {
+      try {
+        const done: Partial<Record<RecKind, string>> = {}
+        for (const k of key.split(',') as RecKind[]) done[k] = await drawRec(k, name)
+        if (live) setImgs(done)
+      } catch { if (live) setErr('Не получилось подготовить картинку. Закройте и откройте приложение ещё раз.') }
+    }, 300)
+    return () => { live = false; clearTimeout(t) }
+  }, [key, name])
+
+  if (!kinds.length) return null
+  return (
+    <div className="group">
+      <Field label="Имя на картинке с рекомендацией"><input value={name} onChange={e => setName(e.target.value)} /></Field>
+      {err && <div className="note muted">{err}</div>}
+      <div className="pad-all">
+        {kinds.map(k => (
+          <button key={k} className="btn ghost rec-send" disabled={!imgs[k]} onClick={() => shareImage(REC_TITLE[k], imgs[k]!)}>
+            {kinds.length > 1 ? 'Отправить: ' + REC_TITLE[k].toLowerCase() : 'Отправить рекомендацию'}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
 
 // ================= Запись =================
 type Draft = Omit<Visit, 'id'> & { id?: number }
@@ -117,6 +158,9 @@ export function VisitForm({ visit, preset, newClient }: { visit?: Visit; preset?
         <Field label="Заметки и рекомендации"><textarea rows={3} value={v.notes} onChange={e => set({ notes: e.target.value })} /></Field>
       </div>
 
+      <RecSend key={v.clientId + (nc?.name ?? '')} clientName={nc?.name ?? client?.name ?? ''}
+        procs={[...v.preps, prep].map(p => ({ name: v.service, prep: p }))} />
+
       {visit && (
         <button className="btn danger" onClick={async () => { if (ask('Удалить эту запись?')) { await db.visits.delete(visit.id); close(null) } }}>
           Удалить запись
@@ -204,6 +248,7 @@ export function AppointmentForm({ client }: { client: Client }) {
         <span className="label pad">Процедуры и препараты</span>
         <ProcRows procs={procs} onChange={setProcs} />
       </div>
+      <RecSend procs={procs} clientName={client.name} />
       <div className="group">
         <Field label="Стоимость, ₽"><input className="sum" type="number" inputMode="numeric" placeholder="0" value={sum} onChange={e => setSum(e.target.value)} /></Field>
         {had > 0 && <div className="note muted">За этот день уже записано {money(had)} — новая сумма прибавится.</div>}

@@ -9,6 +9,8 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'prompt',
+      // картинки-рекомендации и шрифт — тоже в телефоне, чтобы работали без интернета
+      workbox: { globPatterns: ['**/*.{js,css,html,jpg,woff2}'] },
       pwaAssets: { config: true, overrideManifestIcons: true },
       manifest: {
         name: 'TE LOVE TI — cosmetology',

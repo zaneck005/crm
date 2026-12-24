@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { certInfo, certProblem, clientHistory, dayRevenue, removeDay, fmtPhone, total, nextCertNumber, normCert, normPhone, parseBackup } from './logic.ts'
+import { certInfo, certProblem, clientHistory, dayRevenue, firstName, flowWords, greeting, recKinds, removeDay, fmtPhone, total, nextCertNumber, normCert, normPhone, parseBackup } from './logic.ts'
 import type { Cert, Client, Visit } from './db'
 
 const cert: Cert = { id: 1, number: '2026-0001', owner: 'Ольга', phone: '79990000000', service: 'Чистка', amount: 3000, issued: '2026-01-01', expires: '2099-12-31', buyer: '', notes: '' }
@@ -65,4 +65,22 @@ test('удаление приёма', () => {
   assert.deepEqual(r.payments, { '2026-01-05': 3000 })
   assert.equal(r.visitDate, '2026-01-05')
   assert.equal(removeDay(procs, {}, '').procedures.length, 2)
+})
+
+test('кнопка рекомендации: Ботокс или Губы и любой препарат', () => {
+  assert.deepEqual(recKinds([{ name: 'Ботокс', prep: '' }]), [])
+  assert.deepEqual(recKinds([{ name: 'Ботокс', prep: 'Диспорт' }]), ['botox'])
+  assert.deepEqual(recKinds([{ name: 'Губы', prep: 'Стилаж' }, { name: 'Био', prep: 'Принетс' }]), ['lips'])
+  assert.deepEqual(recKinds([{ name: 'Коррекция губ', prep: 'Стилаж' }, { name: 'Губы', prep: ' ' }]), [])
+})
+
+test('обращение на картинке', () => {
+  assert.equal(firstName('Анна Иванова'), 'Анна')
+  assert.equal(firstName('Иванова Анна'), 'Анна')
+  assert.equal(firstName('Ева Смирнова'), 'Ева')
+  assert.equal(firstName('  '), '')
+  assert.equal(greeting('botox', 'Анна').bold, 'Анна, здравствуйте!')
+  assert.match(greeting('lips', '').text, /^В/)
+  assert.deepEqual(flowWords('аа бб вв', 5, 3, s => s.length), ['аа', 'бб вв'])
+  assert.deepEqual(flowWords('аа бб', 5, 5, s => s.length), ['', 'аа бб'])
 })
