@@ -43,6 +43,11 @@ export function chatLink(app: 'wa' | 'tg', phone: string) {
   if (p.length !== 11) return null
   return app === 'wa' ? 'https://wa.me/' + p : 'https://t.me/+' + p
 }
+/** Ссылка на страницу согласия. Всё после # остаётся в телефоне клиента и на сервер сайта не уходит */
+export const consentLink = (page: string, proc: string, cabinet: string) =>
+  page + '#' + new URLSearchParams({ p: proc, w: normPhone(cabinet) })
+export const consentText = (link: string) =>
+  'Здравствуйте! Перед процедурой, пожалуйста, прочитайте согласие, отметьте пункты и нажмите «Отправить согласие»:\n' + link
 /** Имя для обращения: первое слово, а если это явная фамилия («Иванова Анна») — второе */
 export function firstName(full: string) {
   const [a = '', b] = full.trim().split(/\s+/)

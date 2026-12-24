@@ -1,6 +1,6 @@
 import { useEffect, useState, type ChangeEvent } from 'react'
 import { ALL_PREPS, db, PROCEDURES, procsOf, type Proc, type Rec, type Cert, type Client, type Payment, type Service, type Status, type Visit } from './db'
-import { addMonths, certInfo, chatLink, total, certProblem, firstName, fmtDate, fmtPhone, matchClient, normCert, REC_TITLE, recKinds, today, type RecKind } from './logic'
+import { addMonths, certInfo, chatLink, consentLink, consentText, total, certProblem, firstName, fmtDate, fmtPhone, matchClient, normCert, REC_TITLE, recKinds, today, type RecKind } from './logic'
 import { drawRec, type RecImage } from './rec'
 import { CERT, Field, Icons, money, PAY, PhoneInput, shareImage, SheetFrame, shrinkImage, STATUS, useData, useSheet } from './ui'
 
@@ -283,6 +283,60 @@ export function AppointmentForm({ client }: { client: Client }) {
         {had > 0 && <div className="note muted">За этот день уже записано {money(had)} — новая сумма прибавится.</div>}
       </div>
       <button className="btn" onClick={save}>Сохранить приём</button>
+    </SheetFrame>
+  )
+}
+
+// ================= Согласие на процедуру =================
+/** Номер WhatsApp, на который клиенты присылают согласие. Хранится в телефоне администратора */
+export function CabinetPhone({ onChange }: { onChange?: (phone: string) => void }) {
+  const [v, setV] = useState<string>(localStorage.cabinetPhone ?? '')
+  return (
+    <Field label="WhatsApp кабинета (сюда придёт согласие)">
+      <PhoneInput value={v} onChange={p => { localStorage.cabinetPhone = p; setV(p); onChange?.(p) }} />
+    </Field>
+  )
+}
+
+export function ConsentForm({ client }: { client: Client }) {
+  const close = useSheet()
+  const [names, setNames] = useState<string[]>([])
+  const [cabinet, setCabinet] = useState<string>(localStorage.cabinetPhone ?? '')
+  const [askPhone] = useState(!chatLink('wa', cabinet))
+  const proc = names.join(', ')
+  const text = consentText(consentLink(new URL(import.meta.env.BASE_URL + 'consent.html', location.origin).href, proc, cabinet))
+  const chat = chatLink('wa', client.phone)
+  const ready = !!proc && !!chatLink('wa', cabinet)
+
+  async function sent() {
+    // данные берём свежие: карточку могли изменить, пока окно открыто
+    await db.clients.where('id').equals(client.id).modify(c => { c.consents = [...(c.consents ?? []), { proc, sent: today() }] })
+    close(null)
+  }
+  async function share() {
+    try { await navigator.share({ text }) } catch { return } // закрыли меню — значит, не отправили
+    await sent()
+  }
+
+  return (
+    <SheetFrame title="Согласие">
+      <div className="who"><b>{client.name}</b><small>{fmtPhone(client.phone)}</small></div>
+      <div className="group">
+        <span className="label pad">На какую процедуру</span>
+        <div className="chips pad">
+          {Object.keys(PROCEDURES).map(p => (
+            <button key={p} className={'chip' + (names.includes(p) ? ' on' : '')} aria-pressed={names.includes(p)}
+              onClick={() => setNames(names.includes(p) ? names.filter(x => x !== p) : [...names, p])}>{p}</button>
+          ))}
+        </div>
+      </div>
+      {askPhone && <div className="group"><CabinetPhone onChange={setCabinet} /></div>}
+      {chat
+        ? <a className={'btn' + (ready ? '' : ' off')} aria-disabled={!ready} href={ready ? chat + '?text=' + encodeURIComponent(text) : undefined}
+            target="_blank" rel="noreferrer" onClick={() => { if (ready) sent() }}>Отправить в WhatsApp</a>
+        : <p className="muted hint top-gap">Чтобы отправить в WhatsApp, укажите полный телефон клиента в его карточке.</p>}
+      {'share' in navigator && <button className="btn ghost" disabled={!ready} onClick={share}>Отправить другим способом</button>}
+      <p className="muted hint top-gap">Клиент получит ссылку, отметит пункты и пришлёт ответ в WhatsApp кабинета. Когда ответ придёт, нажмите в карточке «Согласие получено».</p>
     </SheetFrame>
   )
 }

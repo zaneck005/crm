@@ -1,10 +1,10 @@
 import { useState, type ChangeEvent, type ReactNode } from 'react'
-import { db, procLabel, procsOf, type Cert, type Client, type Visit } from './db'
+import { db, procLabel, procsOf, type Cert, type Client, type Consent, type Visit } from './db'
 import {
   addDays, APP, certInfo, clientHistory, certProblem, fmtDate, fmtDay, fmtPhone, matchClient,
   addMonths, dayRevenue, removeDay, total, nextCertNumber, normCert, parseBackup, today, type Backup, type CertState,
 } from './logic'
-import { AppointmentForm, CertForm, ClientForm, RecForm, ServiceForm, VisitForm } from './forms'
+import { AppointmentForm, CabinetPhone, CertForm, ConsentForm, ClientForm, RecForm, ServiceForm, VisitForm } from './forms'
 import { AddBtn, CERT, Icons, money, Search, Seg, shareImage, SheetFrame, STATUS, useData, useSheet, type Data } from './ui'
 
 const Page = ({ title, sub, action, children }: { title: string; sub?: string; action?: ReactNode; children: ReactNode }) => (
@@ -194,6 +194,7 @@ function ClientCard({ c, d, onBack }: { c: Client; d: Data; onBack: () => void }
         </div>
         {!c.max && c.phone && <p className="muted hint">MAX: номер скопируется — вставьте его в поиск. Или добавьте ссылку на профиль в «Изменить».</p>}
         <button className="btn big" onClick={() => sheet(<AppointmentForm client={c} />)}>{Icons.plus}Новый приём</button>
+        <Consents c={c} />
         {lastVisit && (
           <Card title={'Последний приём · ' + fmtDate(lastVisit.date)}>
             {lastVisit.procs.map((p, i) => <div className="kv" key={i}><span>{p.name}</span><span>{p.prep || '—'}</span></div>)}
@@ -222,6 +223,36 @@ function ClientCard({ c, d, onBack }: { c: Client; d: Data; onBack: () => void }
         {certs.length > 0 && <Card title="Сертификаты">{certs.map(x => <CertRow key={x.id} c={x} d={d} />)}</Card>}
       </Page>
     </>
+  )
+}
+
+function Consents({ c }: { c: Client }) {
+  const sheet = useSheet()
+  const list = c.consents ?? []
+  const save = (consents: Consent[]) => db.clients.update(c.id, { consents })
+  const mark = (i: number, got?: string) => save(list.map((x, j) => (j === i ? { ...x, got } : x)))
+  return (
+    <section>
+      <h2>Согласие на процедуру</h2>
+      {list.length > 0 && (
+        <div className="card">
+          {list.map((x, i) => (
+            <div className="consent" key={i}>
+              <div className="between">
+                <div className="grow"><b>{x.proc}</b><small>Отправлено {fmtDate(x.sent)}</small></div>
+                <span className={'badge' + (x.got ? ' came' : '')}>{x.got ? 'Согласие получено ' + fmtDate(x.got) : 'Ждём ответа'}</span>
+              </div>
+              {!x.got && <button className="btn small" onClick={() => mark(i, today())}>Согласие получено</button>}
+              <button className="link danger" onClick={() => {
+                if (x.got) { if (window.confirm('Снять отметку «Согласие получено»?')) mark(i) }
+                else if (window.confirm('Убрать это согласие из карточки?')) save(list.filter((_, j) => j !== i))
+              }}>{x.got ? 'Снять отметку' : 'Убрать'}</button>
+            </div>
+          )).reverse()}
+        </div>
+      )}
+      <button className="btn ghost" onClick={() => sheet(<ConsentForm client={c} />)}>Отправить согласие</button>
+    </section>
   )
 }
 
@@ -299,6 +330,10 @@ export function More() {
         ))}
       </Card>
       <button className="link" onClick={() => sheet(<RecForm />)}>+ Добавить рекомендацию</button>
+      <section>
+        <h2>Согласие клиента</h2>
+        <div className="group"><CabinetPhone /></div>
+      </section>
       <BackupSection d={d} />
       <PinSection />
       <Help />

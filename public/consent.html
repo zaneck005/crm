@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="format-detection" content="telephone=no">
+<meta name="robots" content="noindex">
+<title>Согласие на процедуру</title>
+<style>
+:root {
+  --bg: #f6f0e8; --card: #fff; --text: #2e2820; --muted: #75685a; --line: #ede5da;
+  --accent: #5d4a32; --accent-soft: #ece2d3; --green: #2f7d55; --green-soft: #e2f2e9; --warn-soft: #fff3d6;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  color: var(--text); background: var(--bg); -webkit-text-size-adjust: 100%;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); font-size: 17px; line-height: 1.45; }
+main { max-width: 640px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 32px); }
+.trial { background: var(--warn-soft); border-radius: 12px; padding: 10px 14px; margin-bottom: 16px; font-size: 15px; }
+.logo { display: block; width: 72px; height: 72px; border-radius: 18px; margin: 0 auto 14px; }
+h1 { font-size: 21px; line-height: 1.25; text-align: center; margin: 0 0 14px; overflow-wrap: break-word; }
+.intro { margin: 0 4px 18px; }
+section { background: var(--card); border-radius: 14px; margin-bottom: 14px; overflow: hidden; }
+.text { padding: 16px 16px 6px; }
+h2 { font-size: 18px; line-height: 1.3; margin: 0 0 8px; }
+p { margin: 0 0 10px; }
+ul { margin: 0 0 10px; padding-left: 20px; }
+li { margin-bottom: 6px; }
+li::marker { color: var(--accent); }
+.tick { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 12px 16px; border-top: 1px solid var(--line); font-weight: 600; cursor: pointer; }
+.tick:has(input:checked) { background: var(--green-soft); }
+.tick input { appearance: none; -webkit-appearance: none; flex: none; width: 28px; height: 28px; margin: 0; border: 2px solid var(--accent); border-radius: 8px; background: #fff; cursor: pointer; }
+.tick input:checked { border-color: var(--green); background: var(--green) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 22px no-repeat; }
+:focus-visible { outline: 3px solid #b99a6b; outline-offset: 2px; }
+.data h2 { padding: 16px 16px 0; }
+.field { display: block; padding: 10px 16px; border-top: 1px solid var(--line); }
+.field span { display: block; font-size: 14px; color: var(--muted); }
+.field b { font-weight: 600; overflow-wrap: anywhere; }
+.field input { width: 100%; font: inherit; color: inherit; border: 0; padding: 6px 0; background: transparent; outline: none; }
+.field:focus-within { box-shadow: inset 0 0 0 2px var(--accent); border-radius: 0 0 0 0; }
+.left { text-align: center; color: var(--muted); font-size: 15px; margin: 16px 0 8px; min-height: 22px; }
+button, .btn { display: flex; align-items: center; justify-content: center; text-decoration: none; appearance: none; width: 100%; min-height: 54px; border: 0; border-radius: 12px; background: var(--accent); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+button:disabled { background: #d9cdbc; color: #6b5d4a; cursor: default; }
+#done { text-align: center; padding-top: 48px; }
+#done .ok { width: 76px; height: 76px; margin: 0 auto 18px; border-radius: 50%; background: var(--green) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='%23fff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 46px no-repeat; }
+#done h1 { font-size: 24px; }
+#done section { text-align: left; margin: 20px 0; }
+#done .field:first-child { border-top: 0; }
+.plain { background: none; color: var(--accent); margin-top: 6px; }
+</style>
+</head>
+<body>
+<main id="page">
+  <div class="trial" id="bad" hidden>Ссылка открылась не полностью. Попросите кабинет прислать её ещё раз.</div>
+  <img class="logo" src="logo.png" alt="TE LOVE TI">
+  <form id="form" autocomplete="off">
+    <div id="doc">
+    <h1>ИНФОРМИРОВАННОЕ ДОБРОВОЛЬНОЕ СОГЛАСИЕ НА КОСМЕТОЛОГИЧЕСКУЮ ПРОЦЕДУРУ</h1>
+    <p class="intro">Здравствуйте! Перед проведением процедуры просим внимательно ознакомиться с настоящим документом.</p>
+
+    <section>
+      <div class="text">
+        <h2>1. Информация о процедуре</h2>
+        <p>Я подтверждаю, что специалист предоставил мне информацию о предстоящей косметологической процедуре, её особенностях, ожидаемом результате и рекомендациях после проведения.</p>
+        <p>Я понимаю, что:</p>
+        <ul>
+          <li>Результат процедуры индивидуален и зависит от особенностей организма.</li>
+          <li>Гарантировать конкретный эстетический результат невозможно.</li>
+          <li>После процедуры могут возникать временные реакции: отёк, покраснение, болезненность, синяки и уплотнения.</li>
+          <li>Существуют возможные риски, противопоказания и осложнения, о которых меня проинформировал специалист.</li>
+        </ul>
+      </div>
+      <label class="tick"><input type="checkbox" name="info">Информацию получил(а), всё понятно</label>
+    </section>
+
+    <section>
+      <div class="text">
+        <h2>2. Состояние здоровья</h2>
+        <p>Подтверждаю, что:</p>
+        <ul>
+          <li>Предоставил(а) достоверную информацию о состоянии своего здоровья.</li>
+          <li>Сообщил(а) об имеющихся аллергиях, хронических заболеваниях и принимаемых препаратах.</li>
+          <li>Сообщил(а) о противопоказаниях, если они имеются.</li>
+          <li>Обязуюсь сообщить специалисту об изменениях состояния здоровья до проведения процедуры.</li>
+        </ul>
+      </div>
+      <label class="tick"><input type="checkbox" name="health">Сведения о здоровье подтверждаю</label>
+    </section>
+
+    <section>
+      <div class="text">
+        <h2>3. Добровольное согласие</h2>
+        <p>Подтверждаю, что:</p>
+        <ul>
+          <li>Получил(а) ответы на интересующие меня вопросы.</li>
+          <li>Мне понятны особенности процедуры, возможные риски и осложнения.</li>
+          <li>Я имел(а) возможность отказаться от процедуры.</li>
+          <li>Добровольно соглашаюсь на проведение выбранной косметологической процедуры.</li>
+        </ul>
+      </div>
+      <label class="tick"><input type="checkbox" name="procedure">Согласен(на) на процедуру</label>
+    </section>
+
+    <section>
+      <div class="text">
+        <h2>4. Согласие на обработку персональных данных</h2>
+        <p>Даю добровольное согласие Дасаевой Татьяне Борисовне на обработку моих персональных данных, включая ФИО, контактную информацию и сведения о состоянии здоровья, в объёме, необходимом для оформления документации, организации и оказания косметологических услуг, ведения записей и связи со мной по вопросам процедуры.</p>
+        <p>Я ознакомлен(а) с целями обработки персональных данных и своими правами в отношении них.</p>
+      </div>
+      <label class="tick"><input type="checkbox" name="personal">Согласен(на) на обработку персональных данных</label>
+    </section>
+
+    <section>
+      <div class="text">
+        <h2>5. Подтверждение</h2>
+        <p>Отмечая соответствующие пункты и нажимая кнопку «Отправить согласие», я подтверждаю, что:</p>
+        <ul>
+          <li>Внимательно ознакомился(ась) с настоящим документом.</li>
+          <li>Информация мне понятна.</li>
+          <li>Я получил(а) необходимые разъяснения.</li>
+          <li>Моё решение является добровольным.</li>
+          <li>Я согласен(на) на проведение процедуры и обработку персональных данных в указанном объёме.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="data">
+      <h2 style="margin-bottom:10px">Данные клиента:</h2>
+      <label class="field"><span>ФИО:</span><input id="fio" type="text" maxlength="120" autocapitalize="words" autocomplete="off" placeholder="Фамилия Имя Отчество"></label>
+      <div class="field"><span>Название процедуры:</span><b class="proc"></b></div>
+      <div class="field"><span>Дата:</span><b class="date"></b></div>
+    </section>
+    </div>
+
+    <p class="left" id="left" role="status"></p>
+    <button id="send" disabled>Отправить согласие</button>
+  </form>
+</main>
+
+<main id="done" hidden>
+  <div class="ok"></div>
+  <h1 tabindex="-1">Остался один шаг</h1>
+  <p>Откроется WhatsApp с готовым сообщением. Нажмите в нём «Отправить», и кабинет получит ваше согласие.</p>
+  <section>
+    <div class="field"><span>ФИО</span><b id="doneFio"></b></div>
+    <div class="field"><span>Название процедуры</span><b class="proc"></b></div>
+    <div class="field"><span>Дата и время</span><b id="doneAt"></b></div>
+  </section>
+  <a class="btn" id="wa" rel="noreferrer">Открыть WhatsApp ещё раз</a>
+  <button type="button" class="plain" id="again">Вернуться и исправить</button>
+</main>
+
+<script>
+const $ = s => document.querySelector(s)
+// Приложение передаёт в ссылке после # процедуру (p) и номер кабинета (w). Эта часть адреса на сервер не уходит
+let proc = '', cabinet = ''
+function readLink() {
+  const q = new URLSearchParams(location.hash.slice(1))
+  proc = (q.get('p') || '').slice(0, 200)
+  cabinet = /^7\d{10}$/.test(q.get('w') || '') ? q.get('w') : ''
+  document.querySelectorAll('.proc').forEach(e => { e.textContent = proc })
+  $('#bad').hidden = !!(proc && cabinet)
+}
+const day = d => d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' })
+const time = d => d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+const boxes = [...document.querySelectorAll('.tick input')]
+const fioOk = () => $('#fio').value.trim().split(/\s+/).filter(w => w.length > 1).length >= 2
+
+function refresh() {
+  const n = boxes.filter(b => !b.checked).length
+  const todo = [n && `поставить галочки: ${n}`, !fioOk() && 'написать фамилию и имя'].filter(Boolean)
+  $('#send').disabled = todo.length > 0 || !proc || !cabinet
+  $('#left').textContent = todo.length ? 'Осталось ' + todo.join(' и ') : 'Всё заполнено, можно отправлять'
+}
+$('#form').addEventListener('input', refresh)
+$('#form').addEventListener('submit', e => {
+  e.preventDefault()
+  if ($('#send').disabled) return
+  const now = new Date() // дата и время фиксируются в момент нажатия
+  const fio = $('#fio').value.trim().replace(/\s+/g, ' '), at = `${day(now)}, ${time(now)}`
+  const text = [
+    'Согласие на косметологическую процедуру', '',
+    'ФИО: ' + fio, 'Процедура: ' + proc, 'Дата: ' + at, '',
+    ...boxes.map(b => '✅ ' + b.parentElement.textContent.trim()),
+  ].join('\n')
+  $('#doneFio').textContent = fio
+  $('#doneAt').textContent = at
+  $('#wa').href = `https://wa.me/${cabinet}?text=${encodeURIComponent(text)}`
+  $('#page').hidden = true; $('#done').hidden = false
+  scrollTo(0, 0); $('#done h1').focus()
+  $('#wa').click()
+})
+$('#again').addEventListener('click', () => { $('#done').hidden = true; $('#page').hidden = false })
+addEventListener('hashchange', () => { readLink(); refresh() })
+$('.date').textContent = day(new Date())
+readLink(); refresh()
+</script>
+</body>
+</html>

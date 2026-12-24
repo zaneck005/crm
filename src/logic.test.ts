@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { certInfo, certProblem, chatLink, clientHistory, dayRevenue, firstName, flowWords, greeting, recKinds, removeDay, fmtPhone, total, nextCertNumber, normCert, normPhone, parseBackup } from './logic.ts'
+import { certInfo, certProblem, chatLink, clientHistory, consentLink, dayRevenue, firstName, flowWords, greeting, recKinds, removeDay, fmtPhone, total, nextCertNumber, normCert, normPhone, parseBackup } from './logic.ts'
 import type { Cert, Client, Visit } from './db'
 
 const cert: Cert = { id: 1, number: '2026-0001', owner: 'Ольга', phone: '79990000000', service: 'Чистка', amount: 3000, issued: '2026-01-01', expires: '2099-12-31', buyer: '', notes: '' }
@@ -90,4 +90,12 @@ test('чат по номеру', () => {
   assert.equal(chatLink('tg', '8 (999) 123-45-67'), 'https://t.me/+79991234567')
   assert.equal(chatLink('wa', '7'), null)
   assert.equal(chatLink('tg', '7999123'), null)
+})
+
+test('согласие: процедура и номер кабинета доходят до страницы, но не уходят на сервер', () => {
+  const u = new URL(consentLink('https://example.com/crm/consent.html', 'Губы, Коррекция ботокс', '8 (999) 000-00-00'))
+  assert.equal(u.search, '')
+  const q = new URLSearchParams(u.hash.slice(1))
+  assert.equal(q.get('p'), 'Губы, Коррекция ботокс')
+  assert.equal(q.get('w'), '79990000000')
 })
