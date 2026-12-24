@@ -1,6 +1,6 @@
 import { useEffect, useState, type ChangeEvent } from 'react'
 import { ALL_PREPS, db, PROCEDURES, procsOf, type Proc, type Rec, type Cert, type Client, type Payment, type Service, type Status, type Visit } from './db'
-import { addMonths, certInfo, chatLink, consentLink, consentText, total, certProblem, firstName, fmtDate, fmtPhone, matchClient, normCert, REC_TITLE, recKinds, today, type RecKind } from './logic'
+import { addMonths, certInfo, chatLink, consentLink, consentText, matchConsent, total, certProblem, firstName, fmtDate, fmtPhone, matchClient, normCert, REC_TITLE, recKinds, today, type RecKind } from './logic'
 import { drawRec, type RecImage } from './rec'
 import { CERT, Field, Icons, money, PAY, PhoneInput, shareImage, SheetFrame, shrinkImage, STATUS, useData, useSheet } from './ui'
 
@@ -288,12 +288,12 @@ export function AppointmentForm({ client }: { client: Client }) {
 }
 
 // ================= Согласие на процедуру =================
-/** Номер WhatsApp, на который клиенты присылают согласие. Хранится в телефоне администратора */
-export function CabinetPhone({ onChange }: { onChange?: (phone: string) => void }) {
-  const [v, setV] = useState<string>(localStorage.cabinetPhone ?? '')
+/** Номер WhatsApp администратора: на него клиенты присылают согласие */
+export function MyPhone({ onChange }: { onChange?: (phone: string) => void }) {
+  const [v, setV] = useState<string>(localStorage.myPhone ?? '')
   return (
-    <Field label="WhatsApp кабинета (сюда придёт согласие)">
-      <PhoneInput value={v} onChange={p => { localStorage.cabinetPhone = p; setV(p); onChange?.(p) }} />
+    <Field label="Ваш номер WhatsApp (сюда придёт ответ клиента)">
+      <PhoneInput value={v} onChange={p => { localStorage.myPhone = p; setV(p); onChange?.(p) }} />
     </Field>
   )
 }
@@ -301,16 +301,17 @@ export function CabinetPhone({ onChange }: { onChange?: (phone: string) => void 
 export function ConsentForm({ client }: { client: Client }) {
   const close = useSheet()
   const [names, setNames] = useState<string[]>([])
-  const [cabinet, setCabinet] = useState<string>(localStorage.cabinetPhone ?? '')
-  const [askPhone] = useState(!chatLink('wa', cabinet))
+  const [phone, setPhone] = useState<string>(localStorage.myPhone ?? '')
+  const [code] = useState(() => [...crypto.getRandomValues(new Uint16Array(2))].map(n => String(n % 10000).padStart(4, '0')).join('-'))
+  const [askPhone] = useState(!chatLink('wa', phone))
   const proc = names.join(', ')
-  const text = consentText(consentLink(new URL(import.meta.env.BASE_URL + 'consent.html', location.origin).href, proc, cabinet))
+  const text = consentText(consentLink(new URL(import.meta.env.BASE_URL + 'consent.html', location.origin).href, proc, phone, code))
   const chat = chatLink('wa', client.phone)
-  const ready = !!proc && !!chatLink('wa', cabinet)
+  const ready = !!proc && !!chatLink('wa', phone)
 
   async function sent() {
     // данные берём свежие: карточку могли изменить, пока окно открыто
-    await db.clients.where('id').equals(client.id).modify(c => { c.consents = [...(c.consents ?? []), { proc, sent: today() }] })
+    await db.clients.where('id').equals(client.id).modify(c => { c.consents = [...(c.consents ?? []), { code, proc, sent: today() }] })
     close(null)
   }
   async function share() {
@@ -330,13 +331,46 @@ export function ConsentForm({ client }: { client: Client }) {
           ))}
         </div>
       </div>
-      {askPhone && <div className="group"><CabinetPhone onChange={setCabinet} /></div>}
+      {askPhone && <div className="group"><MyPhone onChange={setPhone} /></div>}
       {chat
         ? <a className={'btn' + (ready ? '' : ' off')} aria-disabled={!ready} href={ready ? chat + '?text=' + encodeURIComponent(text) : undefined}
             target="_blank" rel="noreferrer" onClick={() => { if (ready) sent() }}>Отправить в WhatsApp</a>
         : <p className="muted hint top-gap">Чтобы отправить в WhatsApp, укажите полный телефон клиента в его карточке.</p>}
       {'share' in navigator && <button className="btn ghost" disabled={!ready} onClick={share}>Отправить другим способом</button>}
-      <p className="muted hint top-gap">Клиент получит ссылку, отметит пункты и пришлёт ответ в WhatsApp кабинета. Когда ответ придёт, нажмите в карточке «Согласие получено».</p>
+      <p className="muted hint top-gap">Клиент получит ссылку, отметит пункты и пришлёт вам ответ в WhatsApp. Скопируйте его сообщение и нажмите в карточке «Вставить согласие».</p>
+    </SheetFrame>
+  )
+}
+
+/** Сохранить ответ клиента в карточке. Возвращает текст ошибки или '' */
+export async function saveConsent(clientId: number, text: string): Promise<string> {
+  return db.transaction('rw', db.clients, async () => {
+    const all = await db.clients.toArray()
+    const c = all.find(x => x.id === clientId)!
+    const r = matchConsent(text, c, all)
+    if ('error' in r) return r.error
+    await db.clients.update(clientId, { consents: c.consents!.map((x, i) => (i === r.index ? { ...x, got: today(), text: r.text } : x)) })
+    return ''
+  })
+}
+
+/** Вставка вручную — если телефон не дал прочитать скопированное или сообщение не подошло */
+export function ConsentPaste({ client, text: initial, error }: { client: Client; text: string; error: string }) {
+  const close = useSheet()
+  const [text, setText] = useState(initial)
+  const [err, setErr] = useState(error)
+  async function save() {
+    const e = await saveConsent(client.id, text)
+    if (e) setErr(e); else close(null)
+  }
+  return (
+    <SheetFrame title="Вставить согласие" onSave={save}>
+      {err && <div className="alert">{err}</div>}
+      <div className="who"><b>{client.name}</b></div>
+      <div className="group">
+        <Field label="Сообщение клиента из WhatsApp"><textarea rows={12} value={text} placeholder="Нажмите сюда и выберите «Вставить»" onChange={e => { setText(e.target.value); setErr('') }} /></Field>
+      </div>
+      <button className="btn" onClick={save}>Сохранить согласие</button>
     </SheetFrame>
   )
 }
@@ -396,7 +430,8 @@ export function ClientForm({ client }: { client?: Client }) {
   async function del() {
     const visits = db.visits.where('clientId').equals(client!.id)
     const n = await visits.count()
-    if (!ask(n ? `Удалить клиента и все его записи (${n})?` : 'Удалить клиента?')) return
+    const kept = client!.consents?.some(x => x.text) ? ' Полученные согласия тоже удалятся.' : ''
+    if (!ask(n ? `Удалить клиента и все его записи (${n})?${kept}` : 'Удалить клиента?' + kept)) return
     await db.transaction('rw', db.clients, db.visits, async () => { await visits.delete(); await db.clients.delete(client!.id) })
     close(null)
   }

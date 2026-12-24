@@ -47,12 +47,11 @@ button:disabled { background: #d9cdbc; color: #6b5d4a; cursor: default; }
 #done h1 { font-size: 24px; }
 #done section { text-align: left; margin: 20px 0; }
 #done .field:first-child { border-top: 0; }
-.plain { background: none; color: var(--accent); margin-top: 6px; }
 </style>
 </head>
 <body>
 <main id="page">
-  <div class="trial" id="bad" hidden>Ссылка открылась не полностью. Попросите кабинет прислать её ещё раз.</div>
+  <div class="trial" id="bad" hidden>Ссылка открылась не полностью. Попросите прислать её ещё раз.</div>
   <img class="logo" src="logo.png" alt="TE LOVE TI">
   <form id="form" autocomplete="off">
     <div id="doc">
@@ -141,26 +140,26 @@ button:disabled { background: #d9cdbc; color: #6b5d4a; cursor: default; }
 <main id="done" hidden>
   <div class="ok"></div>
   <h1 tabindex="-1">Остался один шаг</h1>
-  <p>Откроется WhatsApp с готовым сообщением. Нажмите в нём «Отправить», и кабинет получит ваше согласие.</p>
+  <p>Откроется WhatsApp с готовым сообщением. Нажмите в нём «Отправить», и мы получим ваше согласие.</p>
   <section>
     <div class="field"><span>ФИО</span><b id="doneFio"></b></div>
     <div class="field"><span>Название процедуры</span><b class="proc"></b></div>
     <div class="field"><span>Дата и время</span><b id="doneAt"></b></div>
   </section>
   <a class="btn" id="wa" rel="noreferrer">Открыть WhatsApp ещё раз</a>
-  <button type="button" class="plain" id="again">Вернуться и исправить</button>
 </main>
 
 <script>
 const $ = s => document.querySelector(s)
-// Приложение передаёт в ссылке после # процедуру (p) и номер кабинета (w). Эта часть адреса на сервер не уходит
-let proc = '', cabinet = ''
+// Приложение передаёт в ссылке после # процедуру (p), номер согласия (n) и WhatsApp администратора (w). Эта часть адреса на сервер не уходит
+let proc = '', phone = '', code = ''
 function readLink() {
   const q = new URLSearchParams(location.hash.slice(1))
   proc = (q.get('p') || '').slice(0, 200)
-  cabinet = /^7\d{10}$/.test(q.get('w') || '') ? q.get('w') : ''
+  phone = /^7\d{10}$/.test(q.get('w') || '') ? q.get('w') : ''
+  code = /^\d{4}-\d{4}$/.test(q.get('n') || '') ? q.get('n') : ''
   document.querySelectorAll('.proc').forEach(e => { e.textContent = proc })
-  $('#bad').hidden = !!(proc && cabinet)
+  $('#bad').hidden = !!(proc && phone && code)
 }
 const day = d => d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' })
 const time = d => d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
@@ -170,7 +169,7 @@ const fioOk = () => $('#fio').value.trim().split(/\s+/).filter(w => w.length > 1
 function refresh() {
   const n = boxes.filter(b => !b.checked).length
   const todo = [n && `поставить галочки: ${n}`, !fioOk() && 'написать фамилию и имя'].filter(Boolean)
-  $('#send').disabled = todo.length > 0 || !proc || !cabinet
+  $('#send').disabled = todo.length > 0 || !proc || !phone || !code
   $('#left').textContent = todo.length ? 'Осталось ' + todo.join(' и ') : 'Всё заполнено, можно отправлять'
 }
 $('#form').addEventListener('input', refresh)
@@ -180,18 +179,17 @@ $('#form').addEventListener('submit', e => {
   const now = new Date() // дата и время фиксируются в момент нажатия
   const fio = $('#fio').value.trim().replace(/\s+/g, ' '), at = `${day(now)}, ${time(now)}`
   const text = [
-    'Согласие на косметологическую процедуру', '',
+    'Согласие на косметологическую процедуру', 'Номер согласия: ' + code, '',
     'ФИО: ' + fio, 'Процедура: ' + proc, 'Дата: ' + at, '',
     ...boxes.map(b => '✅ ' + b.parentElement.textContent.trim()),
   ].join('\n')
   $('#doneFio').textContent = fio
   $('#doneAt').textContent = at
-  $('#wa').href = `https://wa.me/${cabinet}?text=${encodeURIComponent(text)}`
+  $('#wa').href = `https://wa.me/${phone}?text=${encodeURIComponent(text)}`
   $('#page').hidden = true; $('#done').hidden = false
   scrollTo(0, 0); $('#done h1').focus()
   $('#wa').click()
 })
-$('#again').addEventListener('click', () => { $('#done').hidden = true; $('#page').hidden = false })
 addEventListener('hashchange', () => { readLink(); refresh() })
 $('.date').textContent = day(new Date())
 readLink(); refresh()

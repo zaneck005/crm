@@ -108,7 +108,9 @@ textarea.red { color: var(--red); }
 /* согласие */
 .consent { padding: 12px 14px 4px; border-bottom: 1px solid var(--line); }
 .consent:last-child { border-bottom: 0; }
-.consent .btn.small { width: 100%; min-height: 44px; }
+.consent .badge { display: inline-block; margin: 6px 0; }
+.consent .btn.small { width: 100%; min-height: 44px; margin-top: 6px; }
+.consent .between { margin: 0; }
 a.btn { text-decoration: none; }
 a.btn.off { opacity: 0.5; pointer-events: none; }
 

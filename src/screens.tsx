@@ -4,7 +4,7 @@ import {
   addDays, APP, certInfo, clientHistory, certProblem, fmtDate, fmtDay, fmtPhone, matchClient,
   addMonths, dayRevenue, removeDay, total, nextCertNumber, normCert, parseBackup, today, type Backup, type CertState,
 } from './logic'
-import { AppointmentForm, CabinetPhone, CertForm, ConsentForm, ClientForm, RecForm, ServiceForm, VisitForm } from './forms'
+import { AppointmentForm, CertForm, ClientForm, ConsentForm, ConsentPaste, MyPhone, RecForm, saveConsent, ServiceForm, VisitForm } from './forms'
 import { AddBtn, CERT, Icons, money, Search, Seg, shareImage, SheetFrame, STATUS, useData, useSheet, type Data } from './ui'
 
 const Page = ({ title, sub, action, children }: { title: string; sub?: string; action?: ReactNode; children: ReactNode }) => (
@@ -229,32 +229,45 @@ function ClientCard({ c, d, onBack }: { c: Client; d: Data; onBack: () => void }
 function Consents({ c }: { c: Client }) {
   const sheet = useSheet()
   const list = c.consents ?? []
-  const save = (consents: Consent[]) => db.clients.update(c.id, { consents })
-  const mark = (i: number, got?: string) => save(list.map((x, j) => (j === i ? { ...x, got } : x)))
+  async function paste() {
+    let text = ''
+    try { text = await navigator.clipboard.readText() } catch { /* не разрешили — вставят вручную */ }
+    const err = text ? await saveConsent(c.id, text) : 'Не получилось взять скопированное. Вставьте сообщение сами.'
+    if (err) sheet(<ConsentPaste client={c} text={text} error={err} />)
+  }
+  const del = (x: Consent) => {
+    if (window.confirm(x.text ? `Удалить полученное согласие (${x.proc}, ${fmtDate(x.got!)}) навсегда?` : 'Убрать это согласие из карточки?'))
+      db.clients.update(c.id, { consents: list.filter(y => y !== x) })
+  }
   return (
     <section>
       <h2>Согласие на процедуру</h2>
       {list.length > 0 && (
         <div className="card">
-          {list.map((x, i) => (
-            <div className="consent" key={i}>
+          {[...list].reverse().map(x => (
+            <div className="consent" key={x.code}>
+              <b>{x.proc}</b>
+              <div><span className={'badge' + (x.text ? ' came' : '')}>{x.text ? 'Согласие получено ' + fmtDate(x.got!) : `Отправлено ${fmtDate(x.sent)}, ждём ответа`}</span></div>
+              {!x.text && <button className="btn small" onClick={paste}>Вставить согласие</button>}
               <div className="between">
-                <div className="grow"><b>{x.proc}</b><small>Отправлено {fmtDate(x.sent)}</small></div>
-                <span className={'badge' + (x.got ? ' came' : '')}>{x.got ? 'Согласие получено ' + fmtDate(x.got) : 'Ждём ответа'}</span>
+                {x.text && <button className="link" onClick={() => sheet(<ConsentText c={c} x={x} />)}>Показать согласие</button>}
+                <button className="link danger" onClick={() => del(x)}>{x.text ? 'Удалить' : 'Убрать'}</button>
               </div>
-              {!x.got && <button className="btn small" onClick={() => mark(i, today())}>Согласие получено</button>}
-              <button className="link danger" onClick={() => {
-                if (x.got) { if (window.confirm('Снять отметку «Согласие получено»?')) mark(i) }
-                else if (window.confirm('Убрать это согласие из карточки?')) save(list.filter((_, j) => j !== i))
-              }}>{x.got ? 'Снять отметку' : 'Убрать'}</button>
             </div>
-          )).reverse()}
+          ))}
         </div>
       )}
       <button className="btn ghost" onClick={() => sheet(<ConsentForm client={c} />)}>Отправить согласие</button>
     </section>
   )
 }
+
+const ConsentText = ({ c, x }: { c: Client; x: Consent }) => (
+  <SheetFrame title="Согласие">
+    <div className="who"><b>{c.name}</b><small>Сохранено {fmtDate(x.got!)}</small></div>
+    <div className="card pad-all pre">{x.text}</div>
+  </SheetFrame>
+)
 
 function HistorySheet({ c: initial, visits: initialVisits }: { c: Client; visits: Visit[] }) {
   const d = useData() // свежие данные: после удаления список сразу обновится
@@ -332,7 +345,7 @@ export function More() {
       <button className="link" onClick={() => sheet(<RecForm />)}>+ Добавить рекомендацию</button>
       <section>
         <h2>Согласие клиента</h2>
-        <div className="group"><CabinetPhone /></div>
+        <div className="group"><MyPhone /></div>
       </section>
       <BackupSection d={d} />
       <PinSection />

@@ -44,10 +44,25 @@ export function chatLink(app: 'wa' | 'tg', phone: string) {
   return app === 'wa' ? 'https://wa.me/' + p : 'https://t.me/+' + p
 }
 /** Ссылка на страницу согласия. Всё после # остаётся в телефоне клиента и на сервер сайта не уходит */
-export const consentLink = (page: string, proc: string, cabinet: string) =>
-  page + '#' + new URLSearchParams({ p: proc, w: normPhone(cabinet) })
+export const consentLink = (page: string, proc: string, phone: string, code: string) =>
+  page + '#' + new URLSearchParams({ p: proc, n: code, w: normPhone(phone) })
 export const consentText = (link: string) =>
   'Здравствуйте! Перед процедурой, пожалуйста, прочитайте согласие, отметьте пункты и нажмите «Отправить согласие»:\n' + link
+/** Проверить сообщение клиента (его составляет public/consent.html) и найти, на какое отправленное согласие это ответ */
+export function matchConsent(text: string, c: Client, all: Client[]): { index: number; text: string } | { error: string } {
+  const get = (k: string) => text.match(new RegExp(k + ':[ \\t]*(.+)'))?.[1].trim() ?? ''
+  const code = get('Номер согласия'), list = c.consents ?? []
+  if (!code || !get('ФИО') || !get('Дата')) return { error: 'Это не похоже на согласие. Скопируйте сообщение клиента целиком и попробуйте ещё раз.' }
+  const index = list.findIndex(x => x.code === code)
+  if (index < 0) {
+    const other = all.find(x => x.consents?.some(y => y.code === code))
+    return { error: other ? `Это согласие другого клиента: ${other.name}` : 'Такого согласия клиенту не отправляли' }
+  }
+  if (list[index].text) return { error: 'Это согласие уже сохранено' }
+  if (get('Процедура') !== list[index].proc) return { error: `В согласии другая процедура: ${get('Процедура') || 'не указана'}` }
+  if ((text.match(/✅/g) ?? []).length !== 4) return { error: 'В согласии отмечены не все пункты' }
+  return { index, text: text.trim() }
+}
 /** Имя для обращения: первое слово, а если это явная фамилия («Иванова Анна») — второе */
 export function firstName(full: string) {
   const [a = '', b] = full.trim().split(/\s+/)
