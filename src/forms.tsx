@@ -304,8 +304,10 @@ export function ConsentForm({ client }: { client: Client }) {
   const [phone, setPhone] = useState<string>(localStorage.myPhone ?? '')
   const [code] = useState(() => [...crypto.getRandomValues(new Uint16Array(2))].map(n => String(n % 10000).padStart(4, '0')).join('-'))
   const [askPhone] = useState(!chatLink('wa', phone))
-  const proc = names.join(', ')
-  const text = consentText(consentLink(new URL(import.meta.env.BASE_URL + 'consent.html', location.origin).href, proc, phone, code))
+  const all = Object.keys(PROCEDURES)
+  const picked = all.filter(p => names.includes(p)) // в порядке списка — так же их покажет страница клиента
+  const proc = picked.join(', ')
+  const text = consentText(consentLink(new URL(import.meta.env.BASE_URL + 'consent', location.origin).href, picked.map(p => all.indexOf(p)), phone, code))
   const chat = chatLink('wa', client.phone)
   const ready = !!proc && !!chatLink('wa', phone)
 

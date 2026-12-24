@@ -14,7 +14,8 @@ export interface Consent { code: string; proc: string; sent: string; got?: strin
 /** date — дата приёма (ГГГГ-ММ-ДД); у старых записей может не быть */
 export interface Proc { name: string; prep: string; date?: string }
 
-/** Процедуры и препараты к каждой */
+/** Процедуры и препараты к каждой. Новые — только в конец и с тем же названием в списке PROCS в public/consent.html:
+ *  в ссылке на согласие процедура передаётся номером по порядку */
 export const PROCEDURES: Record<string, string[]> = {
   'Ботокс': ['Релатокс', 'Диспорт', 'Ботулакс', 'RF', 'Набота'],
   'Коррекция ботокс': ['Релатокс', 'Диспорт', 'Ботулакс', 'RF', 'Набота'],

@@ -6,6 +6,15 @@
 <meta name="format-detection" content="telephone=no">
 <meta name="robots" content="noindex">
 <title>Согласие на процедуру</title>
+<meta name="description" content="Прочитайте, отметьте пункты и отправьте ответ">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="TE LOVE TI">
+<meta property="og:title" content="Согласие на процедуру">
+<meta property="og:description" content="Прочитайте, отметьте пункты и отправьте ответ">
+<meta property="og:image" content="https://zaneck005.github.io/crm/consent-card.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <style>
 :root {
   --bg: #f6f0e8; --card: #fff; --text: #2e2820; --muted: #75685a; --line: #ede5da;
@@ -151,13 +160,26 @@ button:disabled { background: #d9cdbc; color: #6b5d4a; cursor: default; }
 
 <script>
 const $ = s => document.querySelector(s)
-// Приложение передаёт в ссылке после # процедуру (p), номер согласия (n) и WhatsApp администратора (w). Эта часть адреса на сервер не уходит
+// Порядок и названия — как в PROCEDURES приложения (src/db.ts)
+const PROCS = ['Ботокс', 'Коррекция ботокс', 'Губы', 'Коррекция губ', 'Био', 'Липолитик']
+const B62 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
+// После # приложение передаёт процедуры, WhatsApp администратора и номер согласия. Эта часть адреса на сервер не уходит
 let proc = '', phone = '', code = ''
 function readLink() {
-  const q = new URLSearchParams(location.hash.slice(1))
-  proc = (q.get('p') || '').slice(0, 200)
-  phone = /^7\d{10}$/.test(q.get('w') || '') ? q.get('w') : ''
-  code = /^\d{4}-\d{4}$/.test(q.get('n') || '') ? q.get('n') : ''
+  const h = location.hash.slice(1)
+  proc = phone = code = ''
+  if (h.includes('=')) { // ссылки, отправленные до короткого вида
+    const q = new URLSearchParams(h)
+    proc = (q.get('p') || '').slice(0, 200)
+    phone = /^7\d{10}$/.test(q.get('w') || '') ? q.get('w') : ''
+    code = /^\d{4}-\d{4}$/.test(q.get('n') || '') ? q.get('n') : ''
+  } else if (/^[0-9A-Za-z]{10,16}$/.test(h)) {
+    const m = String([...h].reduce((n, c) => n * 62n + BigInt(B62.indexOf(c)), 0n)).match(/^(\d+)(\d{10})(\d{4})(\d{4})$/)
+    if (m && +m[1] < 2 ** PROCS.length) {
+      proc = PROCS.filter((_, i) => +m[1] & (1 << i)).join(', ')
+      phone = '7' + m[2]; code = m[3] + '-' + m[4]
+    }
+  }
   document.querySelectorAll('.proc').forEach(e => { e.textContent = proc })
   $('#bad').hidden = !!(proc && phone && code)
 }
