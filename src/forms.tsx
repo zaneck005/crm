@@ -1,28 +1,29 @@
 import { useEffect, useState, type ChangeEvent } from 'react'
 import { ALL_PREPS, db, PROCEDURES, procsOf, type Proc, type Rec, type Cert, type Client, type Payment, type Service, type Status, type Visit } from './db'
-import { addMonths, certInfo, total, certProblem, firstName, fmtDate, fmtPhone, matchClient, normCert, REC_TITLE, recKinds, today, type RecKind } from './logic'
-import { drawRec } from './rec'
-import { CERT, Field, money, PAY, PhoneInput, shareImage, SheetFrame, shrinkImage, STATUS, useData, useSheet } from './ui'
+import { addMonths, certInfo, chatLink, total, certProblem, firstName, fmtDate, fmtPhone, matchClient, normCert, REC_TITLE, recKinds, today, type RecKind } from './logic'
+import { drawRec, type RecImage } from './rec'
+import { CERT, Field, Icons, money, PAY, PhoneInput, shareImage, SheetFrame, shrinkImage, STATUS, useData, useSheet } from './ui'
 
 const ask = (q: string) => window.confirm(q)
 
 // ================= Кнопка «Отправить рекомендацию» =================
 /** Видна, только когда выбрана процедура «Ботокс» или «Губы» и указан препарат */
-function RecSend({ procs, clientName }: { procs: Proc[]; clientName: string }) {
+function RecSend({ procs, clientName, phone }: { procs: Proc[]; clientName: string; phone: string }) {
   const kinds = recKinds(procs)
   const [name, setName] = useState(() => firstName(clientName))
-  const [imgs, setImgs] = useState<Partial<Record<RecKind, string>>>({})
+  const [imgs, setImgs] = useState<Partial<Record<RecKind, RecImage>>>({})
+  const [sent, setSent] = useState<{ app: string; url: string; copied: boolean } | null>(null)
   const [err, setErr] = useState('')
   const key = kinds.join()
 
   // картинка готовится заранее: iOS открывает «Поделиться» только сразу по нажатию
   useEffect(() => {
     let live = true
-    setImgs({}); setErr('')
+    setImgs({}); setErr(''); setSent(null)
     if (!key) return
     const t = setTimeout(async () => {
       try {
-        const done: Partial<Record<RecKind, string>> = {}
+        const done: Partial<Record<RecKind, RecImage>> = {}
         for (const k of key.split(',') as RecKind[]) done[k] = await drawRec(k, name)
         if (live) setImgs(done)
       } catch { if (live) setErr('Не получилось подготовить картинку. Закройте и откройте приложение ещё раз.') }
@@ -30,6 +31,15 @@ function RecSend({ procs, clientName }: { procs: Proc[]; clientName: string }) {
     return () => { live = false; clearTimeout(t) }
   }, [key, name])
 
+  /** Скопировать картинку и открыть чат по номеру. Копирование — первым делом: iOS разрешает его только сразу по нажатию */
+  async function toChat(app: string, url: string, img: RecImage) {
+    let copied = true
+    try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': img.png })]) } catch { copied = false }
+    setSent({ app, url, copied })
+    if (copied) window.open(url, '_blank', 'noopener') // если iOS не откроет чат сам, ниже останется кнопка
+  }
+
+  const wa = chatLink('wa', phone), tg = chatLink('tg', phone)
   if (!kinds.length) return null
   return (
     <div className="group">
@@ -37,10 +47,28 @@ function RecSend({ procs, clientName }: { procs: Proc[]; clientName: string }) {
       {err && <div className="note muted">{err}</div>}
       <div className="pad-all">
         {kinds.map(k => (
-          <button key={k} className="btn ghost rec-send" disabled={!imgs[k]} onClick={() => shareImage(REC_TITLE[k], imgs[k]!)}>
-            {kinds.length > 1 ? 'Отправить: ' + REC_TITLE[k].toLowerCase() : 'Отправить рекомендацию'}
-          </button>
+          <div key={k} className="rec-item">
+            <button className="btn ghost rec-send" disabled={!imgs[k]} onClick={() => shareImage(REC_TITLE[k], imgs[k]!.jpeg)}>
+              {kinds.length > 1 ? 'Отправить: ' + REC_TITLE[k].toLowerCase() : 'Отправить рекомендацию'}
+            </button>
+            {wa && tg && (
+              <>
+                <p className="muted rec-hint">Клиента нет в контактах? Отправьте по номеру {fmtPhone(phone)}:</p>
+                <div className="actions two">
+                  <button className="wa" disabled={!imgs[k]} onClick={() => toChat('WhatsApp', wa, imgs[k]!)}>{Icons.chat}WhatsApp</button>
+                  <button className="tg" disabled={!imgs[k]} onClick={() => toChat('Telegram', tg, imgs[k]!)}>{Icons.plane}Telegram</button>
+                </div>
+              </>
+            )}
+          </div>
         ))}
+        {!wa && <p className="muted rec-hint">Чтобы отправить по номеру, укажите полный телефон клиента в его карточке.</p>}
+        {sent && (sent.copied ? (
+          <div className="warn">
+            <b>Картинка скопирована.</b> В чате {sent.app} нажмите на поле сообщения, выберите «Вставить» и отправьте.
+            <a className="btn" href={sent.url} target="_blank" rel="noreferrer">Открыть чат {sent.app}</a>
+          </div>
+        ) : <div className="alert">Не получилось скопировать картинку. Нажмите кнопку ещё раз или отправьте картинку верхней кнопкой.</div>)}
       </div>
     </div>
   )
@@ -159,6 +187,7 @@ export function VisitForm({ visit, preset, newClient }: { visit?: Visit; preset?
       </div>
 
       <RecSend key={v.clientId + (nc?.name ?? '')} clientName={nc?.name ?? client?.name ?? ''}
+        phone={nc?.phone ?? client?.phone ?? ''}
         procs={[...v.preps, prep].map(p => ({ name: v.service, prep: p }))} />
 
       {visit && (
@@ -248,7 +277,7 @@ export function AppointmentForm({ client }: { client: Client }) {
         <span className="label pad">Процедуры и препараты</span>
         <ProcRows procs={procs} onChange={setProcs} />
       </div>
-      <RecSend procs={procs} clientName={client.name} />
+      <RecSend procs={procs} clientName={client.name} phone={client.phone} />
       <div className="group">
         <Field label="Стоимость, ₽"><input className="sum" type="number" inputMode="numeric" placeholder="0" value={sum} onChange={e => setSum(e.target.value)} /></Field>
         {had > 0 && <div className="note muted">За этот день уже записано {money(had)} — новая сумма прибавится.</div>}

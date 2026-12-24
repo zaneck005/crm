@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { certInfo, certProblem, clientHistory, dayRevenue, firstName, flowWords, greeting, recKinds, removeDay, fmtPhone, total, nextCertNumber, normCert, normPhone, parseBackup } from './logic.ts'
+import { certInfo, certProblem, chatLink, clientHistory, dayRevenue, firstName, flowWords, greeting, recKinds, removeDay, fmtPhone, total, nextCertNumber, normCert, normPhone, parseBackup } from './logic.ts'
 import type { Cert, Client, Visit } from './db'
 
 const cert: Cert = { id: 1, number: '2026-0001', owner: 'Ольга', phone: '79990000000', service: 'Чистка', amount: 3000, issued: '2026-01-01', expires: '2099-12-31', buyer: '', notes: '' }
@@ -83,4 +83,11 @@ test('обращение на картинке', () => {
   assert.match(greeting('lips', '').text, /^В/)
   assert.deepEqual(flowWords('аа бб вв', 5, 3, s => s.length), ['аа', 'бб вв'])
   assert.deepEqual(flowWords('аа бб', 5, 5, s => s.length), ['', 'аа бб'])
+})
+
+test('чат по номеру', () => {
+  assert.equal(chatLink('wa', '79991234567'), 'https://wa.me/79991234567')
+  assert.equal(chatLink('tg', '8 (999) 123-45-67'), 'https://t.me/+79991234567')
+  assert.equal(chatLink('wa', '7'), null)
+  assert.equal(chatLink('tg', '7999123'), null)
 })

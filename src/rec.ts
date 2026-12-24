@@ -15,8 +15,11 @@ let ready: Promise<unknown> | undefined
 const loadFont = () => (ready ??= new FontFace('Golos Text', `url(${golos})`, { weight: '400 900' }).load()
   .then(f => document.fonts.add(f), e => { ready = undefined; throw e }))
 
-/** Картинка-рекомендация с именем клиента → JPEG как data-URL */
-export async function drawRec(kind: RecKind, name: string): Promise<string> {
+/** jpeg — для «Поделиться», png — для копирования (буфер обмена принимает только PNG) */
+export interface RecImage { jpeg: string; png: Blob }
+
+/** Картинка-рекомендация с именем клиента */
+export async function drawRec(kind: RecKind, name: string): Promise<RecImage> {
   const { src, y, maxW } = BG[kind]
   const img = new Image()
   img.src = src
@@ -37,5 +40,6 @@ export async function drawRec(kind: RecKind, name: string): Promise<string> {
   const start = bold ? width(bold, true, size) + width(' ', false) : 0
   g.font = font(false, SIZE)
   flowWords(text, maxW, start, t => width(t, false)).forEach((l, i) => g.fillText(l, i ? X : X + start, y + i * LINE))
-  return cv.toDataURL('image/jpeg', 0.92)
+  const png = await new Promise<Blob>((ok, no) => cv.toBlob(b => (b ? ok(b) : no(new Error('png'))), 'image/png'))
+  return { jpeg: cv.toDataURL('image/jpeg', 0.92), png }
 }

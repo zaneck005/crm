@@ -37,6 +37,12 @@ export function recKinds(procs: Proc[]): RecKind[] {
   const has = (n: string) => procs.some(p => p.name.trim().toLowerCase() === n && p.prep.trim())
   return [...(has('ботокс') ? ['botox' as const] : []), ...(has('губы') ? ['lips' as const] : [])]
 }
+/** Ссылка на чат по номеру; null — номера нет или он неполный */
+export function chatLink(app: 'wa' | 'tg', phone: string) {
+  const p = normPhone(phone)
+  if (p.length !== 11) return null
+  return app === 'wa' ? 'https://wa.me/' + p : 'https://t.me/+' + p
+}
 /** Имя для обращения: первое слово, а если это явная фамилия («Иванова Анна») — второе */
 export function firstName(full: string) {
   const [a = '', b] = full.trim().split(/\s+/)

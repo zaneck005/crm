@@ -52,6 +52,12 @@ p { margin: 0 0 10px; line-height: 1.45; }
 .btn:active { opacity: 0.8; }
 .btn:disabled { opacity: 0.5; }
 .rec-send:first-child { margin-top: 0; }
+.rec-item + .rec-item { margin-top: 18px; }
+.rec-hint { margin: 14px 0 8px; font-size: 14px; }
+.rec-item + .rec-hint { margin-bottom: 0; }
+.actions.two { grid-template-columns: 1fr 1fr; margin-bottom: 0; }
+.actions button:disabled { opacity: 0.5; }
+.warn a.btn { text-decoration: none; }
 .btn.small { width: auto; min-height: 38px; margin: 0; padding: 0 14px; font-size: 15px; }
 .btn.auto { width: auto; margin: 0; }
 .btn.ghost { background: var(--accent-soft); color: var(--accent); }
