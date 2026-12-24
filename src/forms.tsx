@@ -8,7 +8,7 @@ import { CERT, Field, Icons, money, PAY, PhoneInput, shareImage, SheetFrame, shr
 const ask = (q: string) => window.confirm(q)
 
 // ================= Кнопка «Отправить рекомендацию» =================
-/** Видна, только когда выбрана процедура «Ботокс» или «Губы» и указан препарат */
+/** Видна, только когда выбрана процедура, для которой есть рекомендация, и указан препарат */
 function RecSend({ procs, clientName, phone }: { procs: Proc[]; clientName: string; phone: string }) {
   const kinds = recKinds(procs)
   const [name, setName] = useState(() => firstName(clientName))

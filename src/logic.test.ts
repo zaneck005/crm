@@ -68,11 +68,14 @@ test('удаление приёма', () => {
   assert.equal(removeDay(procs, {}, '').procedures.length, 2)
 })
 
-test('кнопка рекомендации: Ботокс или Губы и любой препарат', () => {
+test('кнопка рекомендации: процедура с картинкой и любой препарат', () => {
   assert.deepEqual(recKinds([{ name: 'Ботокс', prep: '' }]), [])
   assert.deepEqual(recKinds([{ name: 'Ботокс', prep: 'Диспорт' }]), ['botox'])
-  assert.deepEqual(recKinds([{ name: 'Губы', prep: 'Стилаж' }, { name: 'Био', prep: 'Принетс' }]), ['lips'])
-  assert.deepEqual(recKinds([{ name: 'Коррекция губ', prep: 'Стилаж' }, { name: 'Губы', prep: ' ' }]), [])
+  assert.deepEqual(recKinds([{ name: 'Губы', prep: 'Стилаж' }, { name: 'Био', prep: 'Принетс' }]), ['lips', 'bio'])
+  assert.deepEqual(recKinds([{ name: 'Липолитик', prep: 'Стройность' }]), ['lipo'])
+  assert.deepEqual(recKinds([{ name: 'Коррекция губ', prep: 'Стилаж' }, { name: 'Губы', prep: ' ' }]), ['lips'])
+  assert.deepEqual(recKinds([{ name: 'Коррекция ботокс', prep: 'Диспорт' }, { name: 'Ботокс', prep: 'RF' }]), ['botox'], 'одна картинка, а не две')
+  assert.deepEqual(recKinds([{ name: 'Коррекция ботокс', prep: '' }, { name: 'Другое', prep: 'RF' }]), [])
 })
 
 test('обращение на картинке', () => {
