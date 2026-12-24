@@ -1,6 +1,8 @@
 ﻿import { useEffect, useState, type ReactNode } from 'react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { Calendar, Certs, Clients, More } from './screens'
+import { db } from './db'
+import { fetchSigned, getServer } from './server'
 import { Icons, SheetCtx } from './ui'
 
 const ios = /iPhone|iPad|iPod/.test(navigator.userAgent)
@@ -12,6 +14,19 @@ const TABS = [
   ['Сертификаты', Certs, Icons.certs],
   ['Ещё', More, Icons.more],
 ] as const
+
+/** Забрать с сервера ответы на отправленные согласия и сохранить их в карточках */
+async function syncConsents() {
+  const server = getServer()
+  if (!server) return
+  const waiting = (await db.clients.toArray()).flatMap(c => c.consents ?? []).filter(x => x.auto && !x.text).map(x => x.code)
+  if (!waiting.length) return
+  const signed = await fetchSigned(server, waiting)
+  if (!Object.keys(signed).length) return
+  await db.clients.toCollection().modify(c => {
+    for (const x of c.consents ?? []) if (x.auto && !x.text && signed[x.code]) Object.assign(x, { got: signed[x.code].date, text: signed[x.code].text })
+  })
+}
 
 // В Safari (не с экрана «Домой») данные хранятся отдельно и могут пропасть — туда не пускаем
 export default function App() {
@@ -27,6 +42,13 @@ function Main() {
   })
 
   useEffect(() => { navigator.storage?.persist?.() }, [])
+  useEffect(() => { // нет связи — попробуем в следующий раз
+    const f = () => { if (!document.hidden) syncConsents().catch(() => {}) }
+    f()
+    const t = setInterval(f, 15000)
+    document.addEventListener('visibilitychange', f)
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', f) }
+  }, [])
   useEffect(() => { // PIN снова спрашивается, если приложение было в фоне дольше 5 минут
     let hiddenAt = 0
     const f = () => {

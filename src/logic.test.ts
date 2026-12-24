@@ -95,8 +95,8 @@ test('чат по номеру', () => {
 
 test('согласие: короткая ссылка читается страницей клиента, старая тоже', async () => {
   const html = readFileSync(new URL('../public/consent.html', import.meta.url), 'utf8')
-  const src = html.slice(html.indexOf('const PROCS'), html.indexOf("  document.querySelectorAll('.proc')"))
-  const read = (hash: string) => new Function('location', src + '}\nreadLink(); return { proc, phone, code, PROCS }')({ hash })
+  const src = html.slice(html.indexOf('const PROCS'), html.lastIndexOf("  document.querySelectorAll('.proc')"))
+  const read = (hash: string) => new Function('location', 'window', src + '}\nreadLink(); return { proc, phone, code, PROCS }')({ hash }, {})
   const u = new URL(consentLink('https://example.com/crm/consent', [1, 2], '8 (900) 000-00-05', '0012-0034'))
   assert.equal(u.search, '')
   assert.ok(u.hash.length <= 13, u.hash)

@@ -162,7 +162,7 @@ export const total = (xs: number[]) => xs.reduce((s, x) => s + x, 0)
 
 // ---------- резервные копии ----------
 export const APP = 'crm-kosmetolog'
-export interface Backup { app: string; version: number; exportedAt: string; clients: Client[]; services: Service[]; visits: Visit[]; certs: Cert[]; recs?: Rec[] }
+export interface Backup { app: string; version: number; exportedAt: string; clients: Client[]; services: Service[]; visits: Visit[]; certs: Cert[]; recs?: Rec[]; server?: { url: string; key: string } }
 const KEYS = ['clients', 'services', 'visits', 'certs'] as const
 
 export function parseBackup(text: string): Backup {

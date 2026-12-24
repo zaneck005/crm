@@ -1,6 +1,7 @@
 import { useEffect, useState, type ChangeEvent } from 'react'
 import { ALL_PREPS, db, PROCEDURES, procsOf, type Proc, type Rec, type Cert, type Client, type Payment, type Service, type Status, type Visit } from './db'
 import { addMonths, certInfo, chatLink, consentLink, consentText, matchConsent, total, certProblem, firstName, fmtDate, fmtPhone, matchClient, normCert, REC_TITLE, recKinds, today, type RecKind } from './logic'
+import { createLink, deleteLinks, getServer, randomId } from './server'
 import { drawRec, type RecImage } from './rec'
 import { CERT, Field, Icons, money, PAY, PhoneInput, shareImage, SheetFrame, shrinkImage, STATUS, useData, useSheet } from './ui'
 
@@ -300,20 +301,34 @@ export function MyPhone({ onChange }: { onChange?: (phone: string) => void }) {
 
 export function ConsentForm({ client }: { client: Client }) {
   const close = useSheet()
+  const [server] = useState(getServer)
   const [names, setNames] = useState<string[]>([])
   const [phone, setPhone] = useState<string>(localStorage.myPhone ?? '')
-  const [code] = useState(() => [...crypto.getRandomValues(new Uint16Array(2))].map(n => String(n % 10000).padStart(4, '0')).join('-'))
-  const [askPhone] = useState(!chatLink('wa', phone))
+  const [code] = useState(() => server ? randomId(10) : [...crypto.getRandomValues(new Uint16Array(2))].map(n => String(n % 10000).padStart(4, '0')).join('-'))
+  const [askPhone] = useState(!server && !chatLink('wa', phone))
   const all = Object.keys(PROCEDURES)
   const picked = all.filter(p => names.includes(p)) // в порядке списка — так же их покажет страница клиента
   const proc = picked.join(', ')
-  const text = consentText(consentLink(new URL(import.meta.env.BASE_URL + 'consent', location.origin).href, picked.map(p => all.indexOf(p)), phone, code))
+  const text = consentText(server ? `${server.url}/${code}` : consentLink(new URL(import.meta.env.BASE_URL + 'consent', location.origin).href, picked.map(p => all.indexOf(p)), phone, code))
   const chat = chatLink('wa', client.phone)
-  const ready = !!proc && !!chatLink('wa', phone)
+  const [saved, setSaved] = useState('') // для какой процедуры ссылка уже есть на сервере
+  const [err, setErr] = useState('')
+  const [attempt, setAttempt] = useState(0)
+  const ready = !!proc && (server ? saved === proc : !!chatLink('wa', phone))
+
+  // ссылка готовится заранее: iOS открывает WhatsApp и «Поделиться» только сразу по нажатию
+  useEffect(() => {
+    if (!server || !proc) return
+    let live = true
+    setErr('')
+    const t = setTimeout(() => createLink(server, code, proc).then(
+      () => { if (live) setSaved(proc) }, e => { if (live) setErr(e.message) }), 400)
+    return () => { live = false; clearTimeout(t) }
+  }, [server, code, proc, attempt])
 
   async function sent() {
     // данные берём свежие: карточку могли изменить, пока окно открыто
-    await db.clients.where('id').equals(client.id).modify(c => { c.consents = [...(c.consents ?? []), { code, proc, sent: today() }] })
+    await db.clients.where('id').equals(client.id).modify(c => { c.consents = [...(c.consents ?? []), { code, proc, sent: today(), ...(server && { auto: true }) }] })
     close(null)
   }
   async function share() {
@@ -333,13 +348,16 @@ export function ConsentForm({ client }: { client: Client }) {
           ))}
         </div>
       </div>
+      {err && <div className="alert">{err}<button className="link" onClick={() => setAttempt(attempt + 1)}>Повторить</button></div>}
       {askPhone && <div className="group"><MyPhone onChange={setPhone} /></div>}
       {chat
         ? <a className={'btn' + (ready ? '' : ' off')} aria-disabled={!ready} href={ready ? chat + '?text=' + encodeURIComponent(text) : undefined}
             target="_blank" rel="noreferrer" onClick={() => { if (ready) sent() }}>Отправить в WhatsApp</a>
         : <p className="muted hint top-gap">Чтобы отправить в WhatsApp, укажите полный телефон клиента в его карточке.</p>}
       {'share' in navigator && <button className="btn ghost" disabled={!ready} onClick={share}>Отправить другим способом</button>}
-      <p className="muted hint top-gap">Клиент получит ссылку, отметит пункты и пришлёт вам ответ в WhatsApp. Скопируйте его сообщение и нажмите в карточке «Вставить согласие».</p>
+      <p className="muted hint top-gap">{server
+        ? 'Клиент получит ссылку, отметит пункты и нажмёт «Отправить согласие». Отметка «Согласие получено» появится в карточке сама.'
+        : 'Клиент получит ссылку, отметит пункты и пришлёт вам ответ в WhatsApp. Скопируйте его сообщение и нажмите в карточке «Вставить согласие».'}</p>
     </SheetFrame>
   )
 }
@@ -434,6 +452,8 @@ export function ClientForm({ client }: { client?: Client }) {
     const n = await visits.count()
     const kept = client!.consents?.some(x => x.text) ? ' Полученные согласия тоже удалятся.' : ''
     if (!ask(n ? `Удалить клиента и все его записи (${n})?${kept}` : 'Удалить клиента?' + kept)) return
+    const server = getServer(), ids = (client!.consents ?? []).filter(x => x.auto).map(x => x.code)
+    if (server && ids.length) try { await deleteLinks(server, ids) } catch (e) { return setErr('Клиент не удалён. ' + (e as Error).message) }
     await db.transaction('rw', db.clients, db.visits, async () => { await visits.delete(); await db.clients.delete(client!.id) })
     close(null)
   }
