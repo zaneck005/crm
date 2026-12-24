@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { certInfo, certProblem, chatLink, clientHistory, dayRevenue, firstName, flowWords, greeting, recKinds, removeDay, fmtPhone, total, nextCertNumber, normCert, normPhone, parseBackup } from './logic.ts'
+import { certInfo, certProblem, chatLink, clientHistory, consentLink, matchConsent, dayRevenue, firstName, flowWords, greeting, recKinds, removeDay, fmtPhone, total, nextCertNumber, normCert, normPhone, parseBackup } from './logic.ts'
 import type { Cert, Client, Visit } from './db'
 
 const cert: Cert = { id: 1, number: '2026-0001', owner: 'Ольга', phone: '79990000000', service: 'Чистка', amount: 3000, issued: '2026-01-01', expires: '2099-12-31', buyer: '', notes: '' }
@@ -90,4 +90,29 @@ test('чат по номеру', () => {
   assert.equal(chatLink('tg', '8 (999) 123-45-67'), 'https://t.me/+79991234567')
   assert.equal(chatLink('wa', '7'), null)
   assert.equal(chatLink('tg', '7999123'), null)
+})
+
+test('согласие: процедура, номер и код доходят до страницы, но не уходят на сервер', () => {
+  const u = new URL(consentLink('https://example.com/crm/consent.html', 'Губы, Коррекция ботокс', '8 (999) 000-00-00', '1234-5678'))
+  assert.equal(u.search, '')
+  const q = new URLSearchParams(u.hash.slice(1))
+  assert.equal(q.get('p'), 'Губы, Коррекция ботокс')
+  assert.equal(q.get('w'), '79990000000')
+  assert.equal(q.get('n'), '1234-5678')
+})
+
+test('согласие: принимается только полный ответ этого клиента', () => {
+  const anna = { id: 1, name: 'Анна', consents: [{ code: '1111-2222', proc: 'Губы', sent: '2026-12-25' }] } as Client
+  const olga = { id: 2, name: 'Ольга', consents: [{ code: '3333-4444', proc: 'Губы', sent: '2026-12-25' }] } as Client
+  const all = [anna, olga]
+  const msg = (code: string, proc = 'Губы', ticks = 4) =>
+    `Согласие\nНомер согласия: ${code}\n\nФИО: Иванова Анна\nПроцедура: ${proc}\nДата: 25.12.2026, 12:00\n` + '✅ пункт\n'.repeat(ticks)
+  assert.deepEqual(matchConsent(msg('1111-2222'), anna, all), { index: 0, text: msg('1111-2222').trim() })
+  const err = (t: string, c = anna) => (matchConsent(t, c, all) as { error: string }).error
+  assert.match(err('Привет'), /не похоже/)
+  assert.match(err(msg('3333-4444')), /другого клиента: Ольга/)
+  assert.match(err(msg('9999-9999')), /не отправляли/)
+  assert.match(err(msg('1111-2222', 'Био')), /другая процедура: Био/)
+  assert.match(err(msg('1111-2222', 'Губы', 3)), /не все пункты/)
+  assert.match(err(msg('1111-2222'), { ...anna, consents: [{ ...anna.consents![0], got: '2026-12-25', text: 'x' }] }), /уже сохранено/)
 })

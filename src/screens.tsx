@@ -1,10 +1,10 @@
 import { useState, type ChangeEvent, type ReactNode } from 'react'
-import { db, procLabel, procsOf, type Cert, type Client, type Visit } from './db'
+import { db, procLabel, procsOf, type Cert, type Client, type Consent, type Visit } from './db'
 import {
   addDays, APP, certInfo, clientHistory, certProblem, fmtDate, fmtDay, fmtPhone, matchClient,
   addMonths, dayRevenue, removeDay, total, nextCertNumber, normCert, parseBackup, today, type Backup, type CertState,
 } from './logic'
-import { AppointmentForm, CertForm, ClientForm, RecForm, ServiceForm, VisitForm } from './forms'
+import { AppointmentForm, CertForm, ClientForm, ConsentForm, ConsentPaste, MyPhone, RecForm, saveConsent, ServiceForm, VisitForm } from './forms'
 import { AddBtn, CERT, Icons, money, Search, Seg, shareImage, SheetFrame, STATUS, useData, useSheet, type Data } from './ui'
 
 const Page = ({ title, sub, action, children }: { title: string; sub?: string; action?: ReactNode; children: ReactNode }) => (
@@ -194,6 +194,7 @@ function ClientCard({ c, d, onBack }: { c: Client; d: Data; onBack: () => void }
         </div>
         {!c.max && c.phone && <p className="muted hint">MAX: номер скопируется — вставьте его в поиск. Или добавьте ссылку на профиль в «Изменить».</p>}
         <button className="btn big" onClick={() => sheet(<AppointmentForm client={c} />)}>{Icons.plus}Новый приём</button>
+        <Consents c={c} />
         {lastVisit && (
           <Card title={'Последний приём · ' + fmtDate(lastVisit.date)}>
             {lastVisit.procs.map((p, i) => <div className="kv" key={i}><span>{p.name}</span><span>{p.prep || '—'}</span></div>)}
@@ -224,6 +225,49 @@ function ClientCard({ c, d, onBack }: { c: Client; d: Data; onBack: () => void }
     </>
   )
 }
+
+function Consents({ c }: { c: Client }) {
+  const sheet = useSheet()
+  const list = c.consents ?? []
+  async function paste() {
+    let text = ''
+    try { text = await navigator.clipboard.readText() } catch { /* не разрешили — вставят вручную */ }
+    const err = text ? await saveConsent(c.id, text) : 'Не получилось взять скопированное. Вставьте сообщение сами.'
+    if (err) sheet(<ConsentPaste client={c} text={text} error={err} />)
+  }
+  const del = (x: Consent) => {
+    if (window.confirm(x.text ? `Удалить полученное согласие (${x.proc}, ${fmtDate(x.got!)}) навсегда?` : 'Убрать это согласие из карточки?'))
+      db.clients.update(c.id, { consents: list.filter(y => y !== x) })
+  }
+  return (
+    <section>
+      <h2>Согласие на процедуру</h2>
+      {list.length > 0 && (
+        <div className="card">
+          {[...list].reverse().map(x => (
+            <div className="consent" key={x.code}>
+              <b>{x.proc}</b>
+              <div><span className={'badge' + (x.text ? ' came' : '')}>{x.text ? 'Согласие получено ' + fmtDate(x.got!) : `Отправлено ${fmtDate(x.sent)}, ждём ответа`}</span></div>
+              {!x.text && <button className="btn small" onClick={paste}>Вставить согласие</button>}
+              <div className="between">
+                {x.text && <button className="link" onClick={() => sheet(<ConsentText c={c} x={x} />)}>Показать согласие</button>}
+                <button className="link danger" onClick={() => del(x)}>{x.text ? 'Удалить' : 'Убрать'}</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      <button className="btn ghost" onClick={() => sheet(<ConsentForm client={c} />)}>Отправить согласие</button>
+    </section>
+  )
+}
+
+const ConsentText = ({ c, x }: { c: Client; x: Consent }) => (
+  <SheetFrame title="Согласие">
+    <div className="who"><b>{c.name}</b><small>Сохранено {fmtDate(x.got!)}</small></div>
+    <div className="card pad-all pre">{x.text}</div>
+  </SheetFrame>
+)
 
 function HistorySheet({ c: initial, visits: initialVisits }: { c: Client; visits: Visit[] }) {
   const d = useData() // свежие данные: после удаления список сразу обновится
@@ -299,6 +343,10 @@ export function More() {
         ))}
       </Card>
       <button className="link" onClick={() => sheet(<RecForm />)}>+ Добавить рекомендацию</button>
+      <section>
+        <h2>Согласие клиента</h2>
+        <div className="group"><MyPhone /></div>
+      </section>
       <BackupSection d={d} />
       <PinSection />
       <Help />
