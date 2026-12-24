@@ -20,7 +20,7 @@ header('Referrer-Policy: no-referrer');
 header('Cache-Control: no-store');
 header('Strict-Transport-Security: max-age=31536000');
 
-function out(array $x, int $status = 200): never {
+function out(array $x, int $status = 200): void { // всегда завершает работу
   http_response_code($status);
   header('Content-Type: application/json; charset=utf-8');
   exit(json_encode($x, JSON_UNESCAPED_UNICODE));
@@ -48,7 +48,7 @@ $valid = fn($id) => is_string($id) && preg_match('/^' . ID . '$/D', $id) === 1;
 if (!is_dir($DATA) && !@mkdir($DATA, 0700, true) && !is_dir($DATA)) out(['error' => 'storage'], 500);
 
 // ================= Приложение администратора =================
-if (str_starts_with($path, 'api/')) {
+if (strncmp($path, "api/", 4) === 0) {
   header("Access-Control-Allow-Origin: $ORIGIN");
   header('Vary: Origin');
   if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
