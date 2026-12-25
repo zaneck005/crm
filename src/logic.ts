@@ -1,4 +1,4 @@
-import type { Cert, Client, Photo, Proc, Rec, Service, Visit } from './db'
+import type { Cert, Client, Photo, Proc, Rec, Remind, RemindTerm, Service, Visit } from './db'
 
 // ---------- даты (строки ГГГГ-ММ-ДД, местное время) ----------
 const pad = (n: number, w = 2) => String(n).padStart(w, '0')
@@ -30,78 +30,78 @@ export function removeDay(procs: Proc[], payments: Record<string, number> = {}, 
 }
 
 // ---------- кого пора позвать ----------
-/** Через сколько дней звать на коррекцию и через сколько месяцев на повтор; 0 — не звать */
-export interface Term { days: number; months: number }
-export type Terms = Record<string, Term>
-/** Процедура → её коррекция (как в PROCEDURES); у остальных процедур коррекции нет */
-export const CORRECTION: Record<string, string> = { 'Ботокс': 'Коррекция ботокс', 'Губы': 'Коррекция губ' }
-/** Сроки до того, как их поменяли в приложении. Коррекция — из рекомендаций клиентам, повтор — примерный */
-export const DEFAULT_TERMS: Terms = {
-  'Ботокс': { days: 14, months: 4 }, 'Губы': { days: 14, months: 9 }, 'Био': { days: 0, months: 6 }, 'Липолитик': { days: 0, months: 1 },
+/** Сроки напоминания: название, дни, месяцы */
+export const REMIND: Record<RemindTerm, [string, number, number]> = {
+  '7d': ['Через неделю', 7, 0], '14d': ['Через 2 недели', 14, 0], '1m': ['Через месяц', 0, 1], '3m': ['Через 3 месяца', 0, 3], '6m': ['Через полгода', 0, 6],
 }
-/** Сохранённые сроки поверх обычных: чужое и испорченное отбрасываем */
-export function readTerms(saved: unknown): Terms {
-  const n = (v: unknown, old: number) => (typeof v === 'number' && v >= 0 && v <= 999 ? Math.round(v) : old)
-  return Object.fromEntries(Object.entries(DEFAULT_TERMS).map(([name, t]) => {
-    const s = (saved as Partial<Record<string, Partial<Term>>> | null | undefined)?.[name]
-    return [name, { days: n(s?.days, t.days), months: n(s?.months, t.months) }]
-  }))
+const isTerm = (r: Remind): r is RemindTerm => r in REMIND
+/** Когда звать: срок считается от приёма, точная дата — как есть */
+export const remindDate = (from: string, r: Exclude<Remind, ''>): string => (isTerm(r) ? addMonths(addDays(from, REMIND[r][1]), REMIND[r][2]) : r)
+/** Коррекция → её процедура: это один и тот же курс, последний приём из двух заменяет напоминание прошлого */
+const BASE: Record<string, string> = { 'коррекция ботокс': 'ботокс', 'коррекция губ': 'губы' }
+const baseOf = (name: string) => { const n = name.trim().toLowerCase(); return BASE[n] ?? n }
+/** После ботокса и губ в первые два месяца зовём на коррекцию, позже — на повтор */
+const CORRECTION_DAYS = 60
+
+/** Последний приём по каждой процедуре (дата есть всегда) */
+export function lastProcs(procs: Proc[]) {
+  const m = new Map<string, Proc & { date: string }>()
+  for (const p of procs) if (p.date && p.date >= (m.get(baseOf(p.name))?.date ?? '')) m.set(baseOf(p.name), { ...p, date: p.date })
+  return [...m.values()]
 }
-/** Показываем чуть раньше срока, чтобы успеть договориться о дне */
-export const RECALL_AHEAD = 3
-/** Коррекцию предлагаем ещё столько дней после срока, потом ждём повтора */
-export const CORRECTION_WINDOW = 30
+/** Срок, который выбирали для этой процедуры в последний раз; точные даты не повторяем */
+export function lastRemind(clients: Client[], name: string): Remind | undefined {
+  let best: Proc | undefined
+  for (const c of clients) for (const p of c.procedures ?? [])
+    if (typeof p !== 'string' && p.name === name && p.remind !== undefined && (!p.remind || isTerm(p.remind)) && (p.date ?? '') >= (best?.date ?? '')) best = p
+  return best?.remind
+}
+/** Поменять срок у последнего приёма по процедуре */
+export const setRemind = (procs: Proc[], last: Proc, remind: Remind | undefined): Proc[] =>
+  procs.map(p => (p.date === last.date && baseOf(p.name) === baseOf(last.name) ? { ...p, remind } : p))
 
 export type RecallKind = 'correction' | 'repeat'
 /** last — дата процедуры, due — когда подошёл срок */
 export interface RecallItem { kind: RecallKind; name: string; last: string; due: string }
 /** На что пора позвать клиента. procs — все процедуры, и прошлые, и будущие (на будущую уже записан — не зовём) */
-export function recallItems(procs: Proc[], terms: Terms, on: string): RecallItem[] {
-  const soon = addDays(on, RECALL_AHEAD)
-  const same = (a: string, b = '') => a.trim().toLowerCase() === b.toLowerCase()
-  const lastOf = (name?: string) => (name && procs.filter(p => p.date && same(p.name, name)).map(p => p.date!).sort().pop()) || ''
-  return Object.entries(terms).flatMap(([name, t]): RecallItem[] => {
-    const main = lastOf(name), fix = lastOf(CORRECTION[name])
-    const last = main || fix // самой процедуры в карточке нет, есть только коррекция — считаем от неё
-    if (!last || last > on || fix > on) return []
-    const repeat = t.months ? addMonths(last, t.months) : ''
-    if (repeat && repeat <= soon) return [{ kind: 'repeat', name, last, due: repeat }]
-    const due = t.days ? addDays(last, t.days) : ''
-    if (main && CORRECTION[name] && due && fix < main && due <= soon && on <= addDays(due, CORRECTION_WINDOW))
-      return [{ kind: 'correction', name, last, due }]
-    return []
-  })
-}
+export const recallItems = (procs: Proc[], on: string): RecallItem[] => lastProcs(procs).flatMap(p => {
+  const due = p.remind ? remindDate(p.date, p.remind) : ''
+  if (!due || due > on) return []
+  const fix = ['ботокс', 'губы'].includes(p.name.trim().toLowerCase()) && on <= addDays(p.date, CORRECTION_DAYS)
+  return [{ kind: fix ? 'correction' : 'repeat', name: p.name, last: p.date, due }]
+})
 
 export interface RecallRow { c: Client; kind: RecallKind; items: RecallItem[]; due: string; wrote: string }
-/** Весь список: одна строка на клиента в каждом разделе, дольше всех ждут — сверху; paused — отложенные */
-export function recallList(clients: Client[], visits: Visit[], terms: Terms, on: string) {
-  const rows: RecallRow[] = [], paused: Client[] = []
+/** Весь список: одна строка на клиента в каждом разделе, дольше всех ждут — сверху;
+ *  paused — отложенные, unset — кому срок ещё не выбрали */
+export function recallList(clients: Client[], visits: Visit[], on: string) {
+  const rows: RecallRow[] = [], paused: Client[] = [], unset: Client[] = []
   const byClient = new Map<number, Proc[]>()
   // приёмы по сертификатам хранятся отдельно от процедур в карточке
   for (const v of visits) if (v.status === 'came' || (v.status === 'booked' && v.date > on))
-    byClient.set(v.clientId, [...(byClient.get(v.clientId) ?? []), { name: v.service, prep: '', date: v.date }])
+    byClient.set(v.clientId, [...(byClient.get(v.clientId) ?? []), { name: v.service, prep: '', date: v.date, remind: '' }])
   for (const c of clients) {
-    const procs = [...(c.procedures ?? []).filter(p => typeof p !== 'string'), ...(byClient.get(c.id) ?? [])]
+    const procs = [...(c.procedures ?? []).filter(p => typeof p !== 'string') as Proc[], ...(byClient.get(c.id) ?? [])]
     const came = procs.map(p => p.date ?? '').filter(d => d <= on).sort().pop() ?? ''
     const r = c.recall ?? {}
     if (r.until === '' || (r.until && r.until > on && came < (r.put ?? ''))) { paused.push(c); continue }
-    const items = recallItems(procs, terms, on)
+    const items = recallItems(procs, on)
+    const last = lastProcs(procs)
+    if (c.procedures?.length && (!last.length || last.some(p => p.remind === undefined))) unset.push(c)
     for (const kind of ['correction', 'repeat'] as const) {
       const mine = items.filter(x => x.kind === kind).sort((a, b) => a.due.localeCompare(b.due))
       if (mine.length) rows.push({ c, kind, items: mine, due: mine[0].due, wrote: r.wrote && r.wrote > came ? r.wrote : '' })
     }
   }
   rows.sort((a, b) => a.due.localeCompare(b.due) || a.c.name.localeCompare(b.c.name, 'ru'))
-  return { rows, paused }
+  return { rows, paused, unset }
 }
 
 const plural = (n: number, one: string, few: string, many: string) =>
   `${n} ${n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many}`
-/** «срок через 2 дня», «срок сегодня», «срок был 3 месяца назад» */
+/** «срок сегодня», «срок был 3 месяца назад» */
 export function dueText(due: string, on: string) {
   const n = Math.round((at(on).getTime() - at(due).getTime()) / 86400000)
-  if (n < 0) return 'срок через ' + plural(-n, 'день', 'дня', 'дней')
   if (!n) return 'срок сегодня'
   return `срок был ${n < 60 ? plural(n, 'день', 'дня', 'дней') : plural(Math.floor(n / 30), 'месяц', 'месяца', 'месяцев')} назад`
 }
@@ -284,7 +284,7 @@ export const total = (xs: number[]) => xs.reduce((s, x) => s + x, 0)
 
 // ---------- резервные копии ----------
 export const APP = 'crm-kosmetolog'
-export interface Backup { app: string; version: number; exportedAt: string; clients: Client[]; services: Service[]; visits: Visit[]; certs: Cert[]; recs?: Rec[]; server?: { url: string; key: string }; terms?: Terms }
+export interface Backup { app: string; version: number; exportedAt: string; clients: Client[]; services: Service[]; visits: Visit[]; certs: Cert[]; recs?: Rec[]; server?: { url: string; key: string } }
 const KEYS = ['clients', 'services', 'visits', 'certs'] as const
 
 export function parseBackup(text: string): Backup {

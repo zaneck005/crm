@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { ALL_PREPS, db, PROCEDURES, procsOf, type Proc, type Cert, type Client, type Payment, type Service, type Status, type Visit } from './db'
-import { addMonths, certInfo, chatLink, consentLink, consentText, matchConsent, total, certProblem, firstName, fmtDate, fmtPhone, matchClient, normCert, REC_TITLE, recKinds, today, type RecKind } from './logic'
+import { ALL_PREPS, db, PROCEDURES, procsOf, type Proc, type Remind, type Cert, type Client, type Payment, type Service, type Status, type Visit } from './db'
+import { addMonths, certInfo, chatLink, consentLink, consentText, matchConsent, total, certProblem, firstName, lastRemind, fmtDate, fmtPhone, matchClient, normCert, REC_TITLE, recKinds, today, type RecKind } from './logic'
 import { createLink, deleteLinks, getServer, randomId } from './server'
+import { RemindSelect } from './recall'
 import { drawRec, type RecImage } from './rec'
 import { CERT, Field, Icons, money, PAY, PhoneInput, shareImage, SheetFrame, STATUS, useData, useSheet } from './ui'
 
@@ -252,6 +253,9 @@ export function AppointmentForm({ client }: { client: Client }) {
   const [procs, setProcs] = useState<Proc[]>([{ name: Object.keys(PROCEDURES)[0], prep: '' }])
   const [sum, setSum] = useState('')
   const [err, setErr] = useState('')
+  const { clients } = useData()
+  const [picked, setPicked] = useState<{ r?: Remind } | null>(null) // null — срок не трогали: подставляем прошлый для этой процедуры
+  const remind = picked ? picked.r : procs.map(p => lastRemind(clients, p.name)).find(r => r !== undefined)
   const had = client.payments?.[date] ?? 0
 
   async function save() {
@@ -261,7 +265,8 @@ export function AppointmentForm({ client }: { client: Client }) {
     if (+sum > 0) payments[date] = had + +sum // второй приём в тот же день — суммы складываются
     await db.clients.update(client.id, {
       visitDate: date, payments,
-      procedures: [...procsOf(client), ...procs.map(p => ({ ...p, date }))],
+      procedures: [...procsOf(client), ...procs.map(p => ({ ...p, date, ...(remind !== undefined && { remind }) }))],
+      ...(remind && procs.length && { recall: undefined }), // выбрали новый срок — «Отложить» и «Больше не звать» снимаются
     })
     close(null)
   }
@@ -283,6 +288,9 @@ export function AppointmentForm({ client }: { client: Client }) {
         <Field label="Стоимость, ₽"><input className="sum" type="number" inputMode="numeric" placeholder="0" value={sum} onChange={e => setSum(e.target.value)} /></Field>
         {had > 0 && <div className="note muted">За этот день уже записано {money(had)} — новая сумма прибавится.</div>}
       </div>
+      {procs.length > 0 && <div className="group">
+        <Field label="Когда позвать снова"><RemindSelect value={remind} onChange={r => setPicked({ r })} /></Field>
+      </div>}
       <button className="btn" onClick={save}>Сохранить приём</button>
     </SheetFrame>
   )

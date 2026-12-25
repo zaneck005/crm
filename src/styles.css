@@ -184,6 +184,7 @@ input.sum { font-size: 26px; font-weight: 700; }
 .tabs .count { font-style: normal; position: absolute; top: 3px; left: calc(50% + 5px); min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--red); color: #fff; font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; }
 
 /* кого пора позвать */
+.remind-date { margin-top: 8px; background: var(--fill); border-radius: 8px; padding: 6px 10px; }
 .recall { padding: 12px 14px; border-bottom: 1px solid var(--line); }
 .recall:last-child { border-bottom: 0; }
 .recall-who { display: flex; align-items: center; gap: 12px; cursor: pointer; }

@@ -8,7 +8,7 @@ import {
 import { AppointmentForm, CertForm, ClientForm, ConsentForm, ConsentPaste, MyPhone, saveConsent, ServiceForm, VisitForm } from './forms'
 import { isPhotosFile, Photos, photosFile, restorePhotos } from './photos'
 import { connect, deleteLinks, getServer, serverName, setServer } from './server'
-import { getTerms, setTerms } from './recall'
+import { Reminders } from './recall'
 import { AddBtn, CERT, Field, Icons, money, Search, Seg, SheetFrame, STATUS, useData, useSheet, type Data } from './ui'
 
 /** Вкладка «Сертификаты» пока убрана. Чтобы вернуть её — true: сами сертификаты хранятся и попадают в резервную копию */
@@ -206,6 +206,7 @@ export function ClientCard({ c, d, onBack, back = 'Клиенты' }: { c: Clien
         </div>
         {!c.max && c.phone && <p className="muted hint">MAX: номер скопируется — вставьте его в поиск. Или добавьте ссылку на профиль в «Изменить».</p>}
         <button className="btn big" onClick={() => sheet(<AppointmentForm client={c} />)}>{Icons.plus}Новый приём</button>
+        <Reminders c={c} />
         <Consents c={c} />
         <Photos key={c.id} c={c} />
         {lastVisit && (
@@ -377,7 +378,6 @@ async function shareBackup(): Promise<boolean> {
   const data = {
     app: APP, version: 1, exportedAt: new Date().toISOString(),
     clients: await db.clients.toArray(), services: await db.services.toArray(), visits: await db.visits.toArray(), certs: await db.certs.toArray(), recs: await db.recs.toArray(),
-    terms: getTerms(),
     server: getServer() ?? undefined, // с ключом: иначе новый телефон не увидит согласия
   }
   return shareFile(JSON.stringify(data), `kosmetolog-kopiya-${today()}.json`)
@@ -461,7 +461,6 @@ function BackupSection({ d }: { d: Data }) {
       await db.visits.bulkAdd(b.visits); await db.certs.bulkAdd(b.certs)
       if (Array.isArray(b.recs)) { await db.recs.clear(); await db.recs.bulkAdd(b.recs) } // в старых копиях картинок нет — оставляем текущие
     })
-    if (b.terms) setTerms(b.terms)
     if (b.server?.url && b.server.key) setServer(b.server)
     setPreview(null)
     setMsg('Данные восстановлены из копии')
@@ -536,7 +535,7 @@ function Help() {
         <p><b>Фото до и после.</b> Хранятся в карточке клиента и никуда не отправляются. В галерею телефона снимки из приложения не попадают, поэтому сохраняйте и вторую копию: «Сохранить копию фото».</p>
         <p><b>Новый телефон.</b> На старом сохраните копию. На новом откройте ссылку в Safari → «Поделиться» → «На экран Домой», запустите с иконки → Ещё → «Восстановить из копии». Если есть копия фото, потом так же выберите и её.</p>
         <p><b>Обновления.</b> Когда выйдет новая версия, сверху появится «Доступна новая версия — Обновить». Данные при обновлении не трогаются.</p>
-        <p><b>Кого пора позвать.</b> Список собирается сам по процедурам и датам в карточках. «Написать» открывает WhatsApp с готовым текстом, отправляете вы сами. Когда внесёте новый приём, клиент уйдёт из списка. Сроки меняются там же, кнопка «Сроки».</p>
+        <p><b>Кого пора позвать.</b> Срок выбирается в «Новом приёме», поменять его можно в карточке клиента. Когда срок подойдёт, клиент появится в списке. «Написать» открывает WhatsApp с готовым текстом, отправляете вы сами. Когда внесёте новый приём, клиент уйдёт из списка.</p>
         {SHOW_CERTS && <p><b>Сертификаты.</b> Один сертификат — один визит. Запись «Пришла» гасит сертификат, «Отменена» или «Не пришла» — освобождает его снова.</p>}
         <p><b>Забыли PIN?</b> Сбросить его нельзя. Придётся удалить приложение (данные удалятся), установить заново и восстановить из копии.</p>
       </div>

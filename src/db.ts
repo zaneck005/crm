@@ -9,13 +9,17 @@ export type Payment = 'cash' | 'card' | 'transfer' | 'cert'
 /** procedures: в ранней версии — просто названия строками; читать только через procsOf() */
 export interface Client { id: number; name: string; phone: string; visitDate?: string; max?: string; payments?: Record<string, number>; procedures?: (Proc | string)[]; contra: string; consents?: Consent[]; recall?: Recall }
 /** «Кого пора позвать». wrote — когда нажали «Написать»; put — когда отложили, until — до какой даты ('' — насовсем).
- *  Все даты ГГГГ-ММ-ДД. Новый приём отменяет и отметку, и откладывание, кроме «насовсем» */
+ *  Все даты ГГГГ-ММ-ДД. Новый приём отменяет и отметку, и откладывание;
+ *  «насовсем» — только если на приёме выбрали новый срок */
 export interface Recall { wrote?: string; put?: string; until?: string }
 /** Согласие на процедуру. sent, got — даты отправки ссылки и получения ответа (ГГГГ-ММ-ДД); code связывает ответ с клиентом;
  *  text — полученное согласие целиком, после сохранения не меняется; auto — ответ приходит сам через сервер, code — его адрес */
 export interface Consent { code: string; proc: string; sent: string; got?: string; text?: string; auto?: boolean }
-/** date — дата приёма (ГГГГ-ММ-ДД); у старых записей может не быть */
-export interface Proc { name: string; prep: string; date?: string }
+/** date — дата приёма (ГГГГ-ММ-ДД); у старых записей может не быть.
+ *  remind — через сколько позвать снова или точная дата (ГГГГ-ММ-ДД): '' — не напоминать, нет значения — ещё не выбрали */
+export interface Proc { name: string; prep: string; date?: string; remind?: Remind }
+export type RemindTerm = '7d' | '14d' | '1m' | '3m' | '6m'
+export type Remind = RemindTerm | `${number}-${number}-${number}` | ''
 
 /** Процедуры и препараты к каждой. Новые — только в конец и с тем же названием в списке PROCS в public/consent.html:
  *  в ссылке на согласие процедура передаётся номером по порядку */

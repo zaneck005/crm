@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { certInfo, certProblem, chatLink, clientHistory, consentLink, matchConsent, dayRevenue, firstName, flowWords, greeting, recKinds, readTerms, recallItems, recallList, recallText, dueText, DEFAULT_TERMS, removeDay, fmtPhone, total, nextCertNumber, normCert, normPhone, parseBackup, photoHeader, photoOwner, photoSets } from './logic.ts'
-import type { Cert, Client, Photo, Visit } from './db'
+import { certInfo, certProblem, chatLink, clientHistory, consentLink, matchConsent, dayRevenue, firstName, flowWords, greeting, recKinds, lastRemind, setRemind, recallItems, recallList, recallText, dueText, removeDay, fmtPhone, total, nextCertNumber, normCert, normPhone, parseBackup, photoHeader, photoOwner, photoSets } from './logic.ts'
+import type { Cert, Client, Photo, Proc, Visit } from './db'
 
 const cert: Cert = { id: 1, number: '2026-0001', owner: 'Ольга', phone: '79990000000', service: 'Чистка', amount: 3000, issued: '2026-01-01', expires: '2099-12-31', buyer: '', notes: '' }
 const clients = [{ id: 1, name: 'Анна' }] as Client[]
@@ -147,45 +147,56 @@ test('фото из копии не попадают к чужому клиен�
 })
 
 test('кого пора позвать: сроки', () => {
-  const T = DEFAULT_TERMS
-  const kinds = (procs: { name: string; date?: string }[], on: string) => recallItems(procs.map(p => ({ prep: '', ...p })), T, on).map(x => `${x.kind} ${x.name} ${x.due}`)
-  const botox = { name: 'Ботокс', date: '2026-12-01' } // коррекция 15.12, повтор 01.04
-  assert.deepEqual(kinds([botox], '2026-12-11'), [])
-  assert.deepEqual(kinds([botox], '2026-12-12'), ['correction Ботокс 2026-12-15'], 'за 3 дня до срока')
-  assert.deepEqual(kinds([botox], '2027-01-14'), ['correction Ботокс 2026-12-15'])
-  assert.deepEqual(kinds([botox], '2027-01-15'), [], 'коррекцию через месяц после срока уже не предлагаем')
-  const fixed = [botox, { name: 'Коррекция ботокс', date: '2026-12-15' }]
-  assert.deepEqual(kinds(fixed, '2026-12-20'), [], 'на коррекции была')
-  assert.deepEqual(kinds(fixed, '2027-04-01'), ['repeat Ботокс 2027-04-01'], 'повтор считается от самой процедуры')
-  assert.deepEqual(kinds([...fixed, { name: 'Ботокс', date: '2027-03-30' }], '2027-04-01'), [], 'пришла снова')
-  assert.deepEqual(kinds([botox, { name: 'Ботокс', date: '2027-04-20' }], '2027-04-10'), [], 'записана на будущее')
-  assert.deepEqual(kinds([{ name: 'Губы', date: '2027-03-30' }, botox], '2027-04-01'), ['repeat Ботокс 2027-04-01'], 'другая процедура срок не сбрасывает')
-  assert.deepEqual(kinds([{ name: 'Ботокс' }], '2027-04-01'), [], 'без даты')
-  assert.deepEqual(recallItems([{ prep: '', ...botox }], { 'Ботокс': { days: 0, months: 0 } }, '2028-01-01'), [], '0 — не звать')
+  const p = (name: string, date?: string, remind?: Proc['remind']): Proc => ({ name, prep: '', date, remind })
+  const due = (procs: Proc[], on: string) => recallItems(procs, on).map(x => `${x.kind} ${x.name} ${x.due}`)
+  const botox = p('Ботокс', '2026-12-01', '14d')
+  assert.deepEqual(due([botox], '2026-12-14'), [])
+  assert.deepEqual(due([botox], '2026-12-15'), ['correction Ботокс 2026-12-15'])
+  assert.deepEqual(due([botox], '2027-03-01'), ['repeat Ботокс 2026-12-15'], 'на коррекцию уже поздно')
+  assert.deepEqual(due([botox, p('Коррекция ботокс', '2026-12-15', '3m')], '2026-12-20'), [], 'пришла на коррекцию')
+  assert.deepEqual(due([botox, p('Коррекция ботокс', '2026-12-15', '3m')], '2027-03-15'), ['repeat Коррекция ботокс 2027-03-15'])
+  assert.deepEqual(due([p('Коррекция ботокс', '2026-12-15', '3m'), botox], '2026-12-20'), [], 'порядок записей не важен')
+  assert.deepEqual(due([botox, p('Губы', '2026-12-14', '6m')], '2026-12-15'), ['correction Ботокс 2026-12-15'], 'другая процедура срок не сбрасывает')
+  assert.deepEqual(due([botox, p('Ботокс', '2026-12-30')], '2026-12-20'), [], 'записана на будущее')
+  assert.deepEqual(due([p('Био', '2026-12-01', '')], '2028-01-01'), [], 'не напоминать')
+  assert.deepEqual(due([p('Био', '2026-12-01'), p('Ботокс', undefined, '7d')], '2028-01-01'), [], 'срок не выбран или нет даты')
+  assert.deepEqual(due([p('Био', '2026-12-01', '2027-02-14')], '2027-02-13'), [], 'точная дата')
+  assert.deepEqual(due([p('Био', '2026-12-01', '2027-02-14')], '2027-02-14'), ['repeat Био 2027-02-14'])
+  assert.deepEqual(setRemind([p('Ботокс', '2026-01-01', '7d'), botox, p('Губы', '2026-12-01', '1m')], botox, '6m').map(x => x.remind), ['7d', '6m', '1m'])
+})
+
+test('кого пора позвать: прошлый выбор срока', () => {
+  const cs = [
+    { procedures: [{ name: 'Ботокс', prep: '', date: '2026-12-10', remind: '14d' }, { name: 'Губы', prep: '', date: '2026-12-10', remind: '' }] },
+    { procedures: ['Ботокс', { name: 'Ботокс', prep: '', date: '2026-11-01', remind: '3m' }, { name: 'Ботокс', prep: '', date: '2026-12-20' }, { name: 'Ботокс', prep: '', date: '2026-12-21', remind: '2027-02-14' }] },
+  ] as Client[]
+  assert.equal(lastRemind(cs, 'Ботокс'), '14d')
+  assert.equal(lastRemind(cs, 'Губы'), '', '«не напоминать» тоже выбор')
+  assert.equal(lastRemind(cs, 'Био'), undefined)
 })
 
 test('кого пора позвать: список, отложенные, сертификаты', () => {
   const on = '2026-12-25'
-  const c = (id: number, p: Partial<Client>): Client => ({ id, name: 'Клиент ' + id, phone: '', contra: '', procedures: [{ name: 'Ботокс', prep: '', date: '2026-08-01' }], ...p })
-  const run = (cs: Client[], vs: Visit[] = []) => { const r = recallList(cs, vs, DEFAULT_TERMS, on); return [r.rows.map(x => x.c.id), r.paused.map(x => x.id)] }
-  assert.deepEqual(run([c(1, {}), c(2, { procedures: [{ name: 'Ботокс', prep: '', date: '2026-07-01' }] }), c(3, { procedures: ['Ботокс'] })]), [[2, 1], []], 'дольше ждёт — выше')
+  const P = (name: string, date: string): Proc => ({ name, prep: '', date, remind: '3m' })
+  const c = (id: number, p: Partial<Client>): Client => ({ id, name: 'Клиент ' + id, phone: '', contra: '', procedures: [P('Ботокс', '2026-08-01')], ...p })
+  const run = (cs: Client[], vs: Visit[] = []) => { const r = recallList(cs, vs, on); return [r.rows.map(x => x.c.id), r.paused.map(x => x.id)] }
+  assert.deepEqual(run([c(1, {}), c(2, { procedures: [P('Ботокс', '2026-07-01')] })]), [[2, 1], []], 'дольше ждёт — выше')
   assert.deepEqual(run([c(1, { recall: { put: '2026-12-20', until: '2026-12-27' } })]), [[], [1]])
   assert.deepEqual(run([c(1, { recall: { put: '2026-12-18', until: '2026-12-25' } })]), [[1], []], 'срок откладывания вышел')
   assert.deepEqual(run([c(1, { recall: { put: '2026-07-20', until: '2027-07-27' } })]), [[1], []], 'после откладывания пришла снова')
   assert.deepEqual(run([c(1, { recall: { put: '2026-07-20', until: '' } })]), [[], [1]], 'насовсем')
   assert.deepEqual(run([c(1, {})], [visit({ service: 'Ботокс', status: 'came' })]), [[], []], 'была по сертификату')
   assert.deepEqual(run([c(1, {})], [visit({ service: 'Ботокс', status: 'cancelled' })]), [[1], []])
-  const two = recallList([c(1, { recall: { wrote: '2026-12-24' }, procedures: [{ name: 'Ботокс', prep: '', date: '2026-08-01' }, { name: 'Био', prep: '', date: '2026-05-01' }] })], [], DEFAULT_TERMS, on).rows
+  const unset = recallList([c(1, {}), c(2, { procedures: ['Ботокс'] }), c(3, { procedures: [{ name: 'Био', prep: '', date: '2026-12-01' }] }), c(4, { procedures: [] })], [], on).unset
+  assert.deepEqual(unset.map(x => x.id), [2, 3])
+  const two = recallList([c(1, { recall: { wrote: '2026-12-24' }, procedures: [P('Ботокс', '2026-08-01'), P('Био', '2026-05-01')] })], [], on).rows
   assert.deepEqual(two.map(r => [r.items.map(x => x.name).join(), r.wrote]), [['Био,Ботокс', '2026-12-24']], 'одна строка на клиента')
 })
 
-test('кого пора позвать: тексты и настройки', () => {
+test('кого пора позвать: тексты', () => {
   assert.equal(dueText('2026-12-25', '2026-12-25'), 'срок сегодня')
-  assert.equal(dueText('2026-12-27', '2026-12-25'), 'срок через 2 дня')
   assert.equal(dueText('2026-12-04', '2026-12-25'), 'срок был 21 день назад')
   assert.equal(dueText('2026-12-13', '2026-12-25'), 'срок был 12 дней назад')
   assert.equal(dueText('2026-09-20', '2026-12-25'), 'срок был 3 месяца назад')
   assert.equal(recallText('correction', 'Иванова Анна'), 'Анна, здравствуйте! Подошло время коррекции. Когда вам удобно прийти?')
-  assert.deepEqual(readTerms(null), DEFAULT_TERMS)
-  assert.deepEqual(readTerms({ 'Ботокс': { days: 21, months: 'x' }, 'Чужое': { days: 1 } }), { ...DEFAULT_TERMS, 'Ботокс': { days: 21, months: 4 } })
 })

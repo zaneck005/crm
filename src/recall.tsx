@@ -1,14 +1,47 @@
 import { useState } from 'react'
-import { db, type Client, type Recall as Pause } from './db'
-import { addDays, addMonths, chatLink, CORRECTION, dueText, fmtDate, readTerms, recallList, recallText, today, type RecallRow, type Terms } from './logic'
+import { db, procsOf, type Client, type Proc, type Recall as Pause, type Remind } from './db'
+import { chatLink, dueText, fmtDate, lastProcs, recallList, recallText, REMIND, remindDate, setRemind, today, type RecallRow } from './logic'
 import { Card, ClientCard, Page } from './screens'
 import { Field, SheetFrame, useData, useSheet } from './ui'
 
-// Сроки — настройка приложения; хранятся рядом с PIN и попадают в резервную копию
-export function getTerms(): Terms {
-  try { return readTerms(JSON.parse(localStorage.terms ?? 'null')) } catch { return readTerms(null) }
+/** Выбор срока; на телефоне открывается всплывающим меню. «Выбрать дату» показывает рядом поле с датой */
+export function RemindSelect({ value, onChange }: { value?: Remind; onChange: (r?: Remind) => void }) {
+  const exact = !!value && !(value in REMIND)
+  const pick = (v: string) => onChange(v === '?' ? undefined : v === 'date' ? remindDate(today(), '1m') as Remind : v as Remind)
+  return (
+    <>
+      <select aria-label="Срок напоминания" value={exact ? 'date' : value ?? '?'} onChange={e => pick(e.target.value)}>
+        <option value="?">Не выбрано</option>
+        {Object.entries(REMIND).map(([k, [label]]) => <option key={k} value={k}>{label}</option>)}
+        <option value="date">Выбрать дату</option>
+        <option value="">Не напоминать</option>
+      </select>
+      {exact && <input className="remind-date" type="date" aria-label="Дата напоминания" min={today()} value={value} onChange={e => { if (e.target.value) onChange(e.target.value as Remind) }} />}
+    </>
+  )
 }
-export const setTerms = (t: unknown) => { localStorage.terms = JSON.stringify(readTerms(t)) }
+
+/** Напоминания в карточке клиента: по последнему приёму каждой процедуры */
+export function Reminders({ c }: { c: Client }) {
+  const list = lastProcs(procsOf(c)).sort((a, b) => b.date.localeCompare(a.date))
+  if (!list.length) return null
+  const set = (p: Proc, r?: Remind) => db.clients.where('id').equals(c.id).modify(x => {
+    x.procedures = setRemind(procsOf(x), p, r)
+    if (r) x.recall = undefined // срок выбрали заново — прежнее «Отложить» больше не действует
+  })
+  return (
+    <section>
+      <h2>Когда позвать снова</h2>
+      <div className="group">
+        {list.map(p => (
+          <Field key={p.name} label={`${p.name} ${fmtDate(p.date)}${p.remind ? ' · позвать ' + fmtDate(remindDate(p.date, p.remind)) : ''}`}>
+            <RemindSelect value={p.remind} onChange={r => set(p, r)} />
+          </Field>
+        ))}
+      </div>
+    </section>
+  )
+}
 
 /** Данные берём свежие: карточку могли изменить, пока открыт список */
 const mark = (id: number, change: (r: Pause) => Pause | undefined) =>
@@ -17,29 +50,28 @@ const mark = (id: number, change: (r: Pause) => Pause | undefined) =>
 /** Число на иконке вкладки: скольких клиентов пора позвать */
 export function DueCount() {
   const d = useData()
-  const n = new Set(recallList(d.clients, d.visits, getTerms(), today()).rows.map(r => r.c.id)).size
+  const n = new Set(recallList(d.clients, d.visits, today()).rows.map(r => r.c.id)).size
   return n ? <em className="count">{n > 99 ? '99+' : n}</em> : null
 }
 
 export function Recall() {
   const d = useData()
-  const sheet = useSheet()
   const [open, setOpen] = useState<number>()
-  const [, refresh] = useState(0)
+  const [showUnset, setShowUnset] = useState(false)
   const on = today()
-  const { rows, paused } = recallList(d.clients, d.visits, getTerms(), on)
-  const undated = d.clients.filter(c => c.procedures?.length && c.procedures.every(p => typeof p === 'string' || !p.date)).length
+  const { rows, paused, unset } = recallList(d.clients, d.visits, on)
 
   const c = open ? d.cmap.get(open) : undefined
   if (c) return <ClientCard c={c} d={d} back="Кого пора позвать" onBack={() => setOpen(undefined)} />
 
+  const show = (id: number) => { setOpen(id); scrollTo(0, 0) }
   const section = (title: string, list: RecallRow[]) => list.length > 0 && (
     <Card title={`${title} · ${list.length}`}>
-      {list.map(r => <Row key={r.c.id} r={r} on={on} onOpen={() => { setOpen(r.c.id); scrollTo(0, 0) }} />)}
+      {list.map(r => <Row key={r.c.id} r={r} on={on} onOpen={() => show(r.c.id)} />)}
     </Card>
   )
   return (
-    <Page title="Кого пора позвать" action={<button className="link" onClick={() => sheet(<TermsForm onSaved={() => refresh(n => n + 1)} />)}>Сроки</button>}>
+    <Page title="Кого пора позвать">
       {!rows.length && <div className="card"><div className="empty">Сейчас звать никого не нужно. Когда у клиента подойдёт срок, он появится здесь сам.</div></div>}
       {section('Коррекция', rows.filter(r => r.kind === 'correction'))}
       {section('Повторная процедура', rows.filter(r => r.kind === 'repeat'))}
@@ -53,7 +85,17 @@ export function Recall() {
           ))}
         </Card>
       )}
-      {undated > 0 && <p className="muted hint top-gap">Клиентов без даты процедуры: {undated}. Срок для них посчитать нельзя, укажите дату в карточке («Изменить»).</p>}
+      {unset.length > 0 && <>
+        <button className="link" aria-expanded={showUnset} onClick={() => setShowUnset(!showUnset)}>Срок не выбран: {unset.length} {showUnset ? '▴' : '▾'}</button>
+        {showUnset && <Card>
+          {unset.map(x => (
+            <div className="item" key={x.id} role="button" tabIndex={0} onClick={() => show(x.id)}>
+              <div className="grow"><b>{x.name}</b><small>{lastProcs(procsOf(x)).filter(p => p.remind === undefined).map(p => `${p.name} ${fmtDate(p.date)}`).join(', ') || 'нет даты процедуры, укажите её в «Изменить»'}</small></div>
+              <span className="chev">›</span>
+            </div>
+          ))}
+        </Card>}
+      </>}
     </Page>
   )
 }
@@ -88,35 +130,11 @@ function PauseSheet({ c }: { c: Client }) {
   return (
     <SheetFrame title="Отложить">
       <div className="who"><b>{c.name}</b></div>
-      <button className="btn" onClick={() => put(addDays(today(), 7))}>На неделю</button>
-      <button className="btn" onClick={() => put(addMonths(today(), 1))}>На месяц</button>
+      {(Object.keys(REMIND) as (keyof typeof REMIND)[]).map(k => (
+        <button key={k} className="btn" onClick={() => put(remindDate(today(), k))}>{REMIND[k][0].replace('Через', 'На')}</button>
+      ))}
       <button className="btn ghost" onClick={() => put('')}>Больше не звать</button>
       <p className="muted hint top-gap">Вернуть клиента можно в любой момент, внизу списка в разделе «Отложены».</p>
-    </SheetFrame>
-  )
-}
-
-function TermsForm({ onSaved }: { onSaved: () => void }) {
-  const close = useSheet()
-  const [t, setT] = useState(getTerms)
-  const input = (name: string, k: 'days' | 'months') => (
-    <input type="number" inputMode="numeric" min={0} placeholder="не звать" value={t[name][k] || ''}
-      onChange={e => setT({ ...t, [name]: { ...t[name], [k]: Math.min(999, Math.max(0, Math.round(+e.target.value) || 0)) } })} />
-  )
-  const save = () => { setTerms(t); onSaved(); close(null) }
-  return (
-    <SheetFrame title="Сроки" onSave={save}>
-      <p className="muted">Через сколько после процедуры звать клиента. Если звать не нужно, оставьте поле пустым.</p>
-      {Object.keys(t).map(name => (
-        <section key={name}>
-          <h2>{name}</h2>
-          <div className="group">
-            {CORRECTION[name] && <Field label="Коррекция, через сколько дней">{input(name, 'days')}</Field>}
-            <Field label="Повтор, через сколько месяцев">{input(name, 'months')}</Field>
-          </div>
-        </section>
-      ))}
-      <button className="btn" onClick={save}>Сохранить сроки</button>
     </SheetFrame>
   )
 }
