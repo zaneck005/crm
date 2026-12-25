@@ -35,8 +35,11 @@ export const REMIND: Record<RemindTerm, [string, number, number]> = {
   '7d': ['Через неделю', 7, 0], '14d': ['Через 2 недели', 14, 0], '1m': ['Через месяц', 0, 1], '3m': ['Через 3 месяца', 0, 3], '6m': ['Через полгода', 0, 6],
 }
 const isTerm = (r: Remind): r is RemindTerm => r in REMIND
-/** Когда звать: срок считается от приёма, точная дата — как есть */
+/** Когда ждём клиента: срок считается от приёма, точная дата — как есть */
 export const remindDate = (from: string, r: Exclude<Remind, ''>): string => (isTerm(r) ? addMonths(addDays(from, REMIND[r][1]), REMIND[r][2]) : r)
+/** С какого дня показывать в списке: заранее, чтобы успеть договориться. За неделю, а при сроке в неделю или две — за 3 дня */
+export const showDate = (p: Proc & { date: string }) =>
+  p.remind === '' ? '' : p.later || (p.remind ? addDays(remindDate(p.date, p.remind), p.remind === '7d' || p.remind === '14d' ? -3 : -7) : '')
 /** Коррекция → её процедура: это один и тот же курс, последний приём из двух заменяет напоминание прошлого */
 const BASE: Record<string, string> = { 'коррекция ботокс': 'ботокс', 'коррекция губ': 'губы' }
 const baseOf = (name: string) => { const n = name.trim().toLowerCase(); return BASE[n] ?? n }
@@ -57,7 +60,7 @@ export function lastRemind(clients: Client[], name: string): Remind | undefined 
   return best?.remind
 }
 /** Поменять напоминание у последнего приёма по процедуре */
-export const patchLast = (procs: Proc[], last: Proc, patch: Partial<Pick<Proc, 'remind' | 'reminded'>>): Proc[] =>
+export const patchLast = (procs: Proc[], last: Proc, patch: Partial<Pick<Proc, 'remind' | 'reminded' | 'later'>>): Proc[] =>
   procs.map(p => (p.date === last.date && baseOf(p.name) === baseOf(last.name) ? { ...p, ...patch } : p))
 
 /** Открытка: «пора на коррекцию» или «давно не виделись» */
@@ -69,9 +72,10 @@ export const cardKind = (p: Proc & { date: string }, on: string): CardKind =>
 export const LONG_MONTHS = 6
 export const REPEAT_MONTHS = 1
 
-/** asked — подошла дата, которую выбрал администратор; long — дату не выбирали, но давно не были; reminded — недавно напомнили, ждём ответа */
+/** asked — скоро или уже прошла дата, которую выбрал администратор; long — дату не выбирали, но давно не были; reminded — недавно напомнили, ждём ответа */
 export type RecallGroup = 'asked' | 'long' | 'reminded'
-export type RecallItem = Proc & { date: string; due: string }
+/** due — когда ждём клиента, '' — дату не выбирали */
+export type RecallItem = Proc & { date: string; due: string; show: string }
 export interface RecallRow { c: Client; group: RecallGroup; items: RecallItem[]; due: string }
 /** Весь список: клиент стоит в одной группе, дольше всех ждут — сверху; unset — кому дату ещё не выбрали */
 export function recallList(clients: Client[], visits: Visit[], on: string) {
@@ -82,18 +86,19 @@ export function recallList(clients: Client[], visits: Visit[], on: string) {
     byClient.set(v.clientId, [...(byClient.get(v.clientId) ?? []), { name: v.service, prep: '', date: v.date, remind: '' }])
   for (const c of clients) {
     const last = lastProcs([...(c.procedures ?? []).filter(p => typeof p !== 'string') as Proc[], ...(byClient.get(c.id) ?? [])])
-    const items = last.map(p => ({ ...p, due: p.remind ? remindDate(p.date, p.remind) : '' }))
-    const asked = items.filter(p => p.due && p.due <= on && p.date <= on)
+    const items = last.map(p => ({ ...p, due: p.remind ? remindDate(p.date, p.remind) : '', show: showDate(p) }))
+    const asked = items.filter(p => p.show && p.show <= on && p.date <= on)
     const came = last.map(p => p.date).sort().pop() ?? ''
     // давно не были: ни одного приёма за полгода и на будущее ничего не назначено
-    const long = came && came <= addMonths(on, -LONG_MONTHS) && !items.some(p => p.due > on)
-      ? items.filter(p => p.remind === undefined).map(p => ({ ...p, due: addMonths(p.date, LONG_MONTHS) })) : []
-    // напомнили после того, как подошла дата, — месяц не предлагаем снова
-    const waiting = (p: RecallItem) => !!p.reminded && p.reminded >= p.due && addMonths(p.reminded, REPEAT_MONTHS) > on
+    const long = came && came <= addMonths(on, -LONG_MONTHS) && !items.some(p => p.due > on || p.show > on)
+      ? items.filter(p => p.remind === undefined && !p.show).map(p => ({ ...p, show: addMonths(p.date, LONG_MONTHS) })) : []
+    // после напоминания месяц не предлагаем снова, если не отложили на более ранний день
+    const waiting = (p: RecallItem) => !!p.reminded && !(p.later && p.later > p.reminded) && addMonths(p.reminded, REPEAT_MONTHS) > on
     const add = (group: RecallGroup, xs: RecallItem[]) => {
       if (!xs.length) return false
-      xs.sort((a, b) => a.due.localeCompare(b.due))
-      return rows.push({ c, group, items: xs, due: xs[0].due }) > 0
+      const key = (p: RecallItem) => p.due || p.show
+      xs.sort((a, b) => key(a).localeCompare(key(b)))
+      return rows.push({ c, group, items: xs, due: key(xs[0]) }) > 0
     }
     if (!add('asked', asked.filter(p => !waiting(p))) && !add('reminded', asked) && !add('long', long.filter(p => !waiting(p)))) add('reminded', long)
     if (c.procedures?.length && !long.length && (!last.length || last.some(p => p.remind === undefined))) unset.push(c)
@@ -110,7 +115,7 @@ export function moveRecall(c: Client): Client {
   for (const p of lastProcs(procs.filter(p => typeof p !== 'string'))) {
     if (!p.remind) continue
     const due = remindDate(p.date, p.remind)
-    if (r.put && r.until !== undefined && (r.until === '' || (p.date < r.put && due < r.until))) procs = patchLast(procs, p, { remind: r.until as Remind })
+    if (r.put && r.until !== undefined && (r.until === '' || (p.date < r.put && due < r.until))) procs = patchLast(procs, p, r.until ? { later: r.until } : { remind: '' })
     if (r.wrote && p.date < r.wrote && due <= r.wrote) procs = patchLast(procs, p, { reminded: r.wrote })
   }
   return { ...rest, procedures: procs }
@@ -126,6 +131,9 @@ export function agoText(date: string, on: string) {
   const months = (Y - y) * 12 + M - m - (D < d ? 1 : 0)
   return `визит ${months >= 2 ? plural(months, 'месяц', 'месяца', 'месяцев') : days >= 14 ? plural(Math.floor(days / 7), 'неделю', 'недели', 'недель') : plural(days, 'день', 'дня', 'дней')} назад`
 }
+/** «ждём 26 декабря», а если день прошёл — «ждали 20 декабря» */
+export const expectText = (due: string, on: string) =>
+  (due < on ? 'ждали ' : 'ждём ') + at(due).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })
 /** Текст к открытке; отправляют его вместе с ней, администратор может поправить */
 export function cardText(kind: CardKind, name: string) {
   const n = name.trim()

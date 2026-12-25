@@ -189,6 +189,7 @@ input.sum { font-size: 26px; font-weight: 700; }
 .recall:last-child { border-bottom: 0; }
 .recall-do { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
 .recall-do .btn { min-height: 44px; }
+.grow small.due { color: var(--accent); }
 .recall .undo { padding: 6px 0 0; min-height: 36px; font-size: 14px; color: var(--muted); }
 .card-view { aspect-ratio: 1; margin-bottom: 14px; border-radius: 14px; overflow: hidden; background: var(--fill); }
 .card-view img { display: block; width: 100%; }

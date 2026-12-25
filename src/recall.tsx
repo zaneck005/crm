@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { drawCard } from './card'
 import { db, procsOf, type Client, type Proc, type Remind } from './db'
-import { addDays, addMonths, agoText, cardKind, cardText, chatLink, firstName, fmtDate, lastProcs, patchLast, recallList, REMIND, remindDate, REPEAT_MONTHS, today, type CardKind, type RecallGroup } from './logic'
+import { addDays, addMonths, agoText, cardKind, cardText, chatLink, expectText, firstName, fmtDate, lastProcs, patchLast, recallList, REMIND, remindDate, REPEAT_MONTHS, today, type CardKind, type RecallGroup } from './logic'
 import type { RecImage } from './rec'
 import { Card, ClientCard, Page } from './screens'
 import { copyToChat, Field, Icons, Seg, SentNote, shareImage, SheetFrame, useData, useSheet, type Data } from './ui'
@@ -12,7 +12,7 @@ export function RemindSelect({ value, onChange }: { value?: Remind; onChange: (r
   const pick = (v: string) => onChange(v === '?' ? undefined : v === 'date' ? remindDate(today(), '1m') as Remind : v as Remind)
   return (
     <>
-      <select aria-label="Когда позвать снова" value={exact ? 'date' : value ?? '?'} onChange={e => pick(e.target.value)}>
+      <select aria-label="Когда ждём снова" value={exact ? 'date' : value ?? '?'} onChange={e => pick(e.target.value)}>
         <option value="?">Не выбрано</option>
         {Object.entries(REMIND).map(([k, [label]]) => <option key={k} value={k}>{label}</option>)}
         <option value="date">Выбрать дату</option>
@@ -26,8 +26,10 @@ export function RemindSelect({ value, onChange }: { value?: Remind; onChange: (r
 type Last = Proc & { date: string }
 const byDate = (a: Last, b: Last) => b.date.localeCompare(a.date)
 /** Данные берём свежие: карточку могли изменить, пока открыт список */
-const patch = (id: number, p: Proc, change: Partial<Pick<Proc, 'remind' | 'reminded'>>) =>
+const patch = (id: number, p: Proc, change: Partial<Pick<Proc, 'remind' | 'reminded' | 'later'>>) =>
   db.clients.where('id').equals(id).modify(c => { c.procedures = patchLast(procsOf(c), p, change) })
+
+const later = (p: Proc) => (p.later && p.later > today() ? ' · отложено до ' + fmtDate(p.later) : '')
 
 /** Напоминания в карточке клиента: по последнему приёму каждой процедуры */
 export function Reminders({ c }: { c: Client }) {
@@ -35,11 +37,11 @@ export function Reminders({ c }: { c: Client }) {
   if (!list.length) return null
   return (
     <section>
-      <h2>Когда позвать снова</h2>
+      <h2>Когда ждём снова</h2>
       <div className="group">
         {list.map(p => (
-          <Field key={p.name} label={`${p.name} ${fmtDate(p.date)}${p.remind ? ' · позвать ' + fmtDate(remindDate(p.date, p.remind)) : ''}`}>
-            <RemindSelect value={p.remind} onChange={remind => patch(c.id, p, { remind })} />
+          <Field key={p.name} label={`${p.name} ${fmtDate(p.date)}${p.remind ? ' · ждём ' + fmtDate(remindDate(p.date, p.remind)) : ''}${later(p)}`}>
+            <RemindSelect value={p.remind} onChange={remind => patch(c.id, p, { remind, later: undefined, reminded: undefined })} />
           </Field>
         ))}
       </div>
@@ -80,7 +82,12 @@ export function Recall() {
               <div className="item" key={r.c.id} role="button" tabIndex={0} onClick={() => show(r.c.id)}>
                 <div className="grow">
                   <b>{r.c.name}</b>
-                  {r.items.map(p => <small key={p.name}>{p.name}, {g === 'reminded' ? 'напомнили ' + fmtDate(p.reminded!) : agoText(p.date, on)}</small>)}
+                  {r.items.map(p => (
+                    <div key={p.name}>
+                      <small>{p.name}, {g === 'reminded' ? 'напомнили ' + fmtDate(p.reminded!) : agoText(p.date, on)}</small>
+                      {p.due && <small className="due">{expectText(p.due, on)}</small>}
+                    </div>
+                  ))}
                 </div>
                 <span className="chev">›</span>
               </div>
@@ -108,7 +115,7 @@ function ClientProcs({ c, d, on, onBack, onCard }: { c: Client; d: Data; on: str
   const sheet = useSheet()
   const now = recallList([c], d.visits, on).rows.flatMap(r => r.items.map(p => p.name))
   const list = lastProcs(procsOf(c)).sort((a, b) => +now.includes(b.name) - +now.includes(a.name) || byDate(a, b))
-  const when = (p: Last) => p.remind ? `Позвать ${fmtDate(remindDate(p.date, p.remind))}` : p.remind === '' ? 'Не напоминать' : ''
+  const when = (p: Last) => (p.remind ? expectText(remindDate(p.date, p.remind), on) : p.remind === '' ? 'не напоминать' : '')
   return (
     <>
       <button className="link" onClick={onBack}>‹ Кого пора позвать</button>
@@ -119,7 +126,7 @@ function ClientProcs({ c, d, on, onBack, onCard }: { c: Client; d: Data; on: str
               <div className="grow">
                 <b>{p.name}</b>
                 <small>{fmtDate(p.date)}, {agoText(p.date, on)}</small>
-                {!now.includes(p.name) && when(p) && <small>{when(p)}</small>}
+                {(when(p) || later(p)) && <small className="due">{(when(p) + later(p)).replace(/^ · /, '')}</small>}
                 {p.reminded && <small className="wrote">Напомнили {fmtDate(p.reminded)}</small>}
               </div>
               <div className="recall-do">
@@ -187,19 +194,19 @@ function RemindSheet({ c, p }: { c: Client; p: Last }) {
 function LaterSheet({ c, p }: { c: Client; p: Last }) {
   const close = useSheet()
   const [date, setDate] = useState('')
-  const put = async (remind: string) => { await patch(c.id, p, { remind: remind as Remind }); close(null) }
+  const put = async (change: Partial<Proc>) => { await patch(c.id, p, change); close(null) }
   return (
     <SheetFrame title="Отложить">
       <div className="who"><b>{c.name}</b><small>{p.name} {fmtDate(p.date)}</small></div>
       {(Object.keys(REMIND) as (keyof typeof REMIND)[]).map(k => (
-        <button key={k} className="btn" onClick={() => put(remindDate(today(), k))}>{REMIND[k][0].replace('Через', 'На')}</button>
+        <button key={k} className="btn" onClick={() => put({ later: remindDate(today(), k) })}>{REMIND[k][0].replace('Через', 'На')}</button>
       ))}
       <div className="group top-gap">
         <Field label="До конкретной даты"><input type="date" min={addDays(today(), 1)} value={date} onChange={e => setDate(e.target.value)} /></Field>
-        {date > today() && <button className="link pad" onClick={() => put(date)}>Отложить до {fmtDate(date)}</button>}
+        {date > today() && <button className="link pad" onClick={() => put({ later: date })}>Отложить до {fmtDate(date)}</button>}
       </div>
-      <button className="btn ghost" onClick={() => put('')}>Больше не звать</button>
-      <p className="muted hint top-gap">Передумаете, поменяйте дату в карточке клиента, в разделе «Когда позвать снова».</p>
+      <button className="btn ghost" onClick={() => put({ remind: '', later: undefined })}>Больше не звать</button>
+      <p className="muted hint top-gap">Передумаете, поменяйте дату в карточке клиента, в разделе «Когда ждём снова».</p>
     </SheetFrame>
   )
 }

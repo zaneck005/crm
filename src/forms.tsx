@@ -277,7 +277,7 @@ export function AppointmentForm({ client }: { client: Client }) {
         {had > 0 && <div className="note muted">За этот день уже записано {money(had)} — новая сумма прибавится.</div>}
       </div>
       {procs.length > 0 && <div className="group">
-        <Field label="Когда позвать снова"><RemindSelect value={remind} onChange={r => setPicked({ r })} /></Field>
+        <Field label="Когда ждём снова"><RemindSelect value={remind} onChange={r => setPicked({ r })} /></Field>
       </div>}
       <button className="btn" onClick={save}>Сохранить приём</button>
     </SheetFrame>
