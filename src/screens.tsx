@@ -1,10 +1,12 @@
 import { useState, type ChangeEvent, type ReactNode } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
 import { db, procLabel, procsOf, type Cert, type Client, type Consent, type Visit } from './db'
 import {
   addDays, APP, certInfo, clientHistory, certProblem, fmtDate, fmtDay, fmtPhone, matchClient,
-  addMonths, dayRevenue, removeDay, total, nextCertNumber, normCert, parseBackup, today, type Backup, type CertState,
+  addMonths, dayRevenue, iso, removeDay, total, nextCertNumber, normCert, parseBackup, photoOwner, today, type Backup, type CertState,
 } from './logic'
 import { AppointmentForm, CertForm, ClientForm, ConsentForm, ConsentPaste, MyPhone, RecForm, saveConsent, ServiceForm, VisitForm } from './forms'
+import { isPhotosFile, Photos, photosFile, restorePhotos } from './photos'
 import { connect, deleteLinks, getServer, serverName, setServer } from './server'
 import { AddBtn, CERT, Field, Icons, money, Search, Seg, shareImage, SheetFrame, STATUS, useData, useSheet, type Data } from './ui'
 
@@ -89,6 +91,9 @@ function CertCheck({ d }: { d: Data }) {
 const WD = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс']
 const num = (n: number) => n.toLocaleString('ru-RU')
 
+/** Сколько фото добавлено после последней копии фото */
+const useNewPhotos = () => useLiveQuery(() => db.photos.where('at').above(localStorage.lastPhotoBackup ?? '').count(), []) ?? 0
+
 export function Calendar() {
   const d = useData()
   const sheet = useSheet()
@@ -101,11 +106,13 @@ export function Calendar() {
   const sumOf = (day: string) => total((rev.get(day) ?? []).map(x => x.sum))
   const go = (n: number) => setYm(addMonths(ym + '-01', n).slice(0, 7))
   const last = localStorage.lastBackup as string | undefined
+  const needPhotos = useNewPhotos() > 0 && (!localStorage.lastPhotoBackup || addDays(iso(new Date(localStorage.lastPhotoBackup)), 7) < t)
   const needBackup = d.clients.length > 0 && (!last || addDays(last, 7) < t)
 
   return (
     <Page title="Выручка">
       {needBackup && <div className="warn">Резервную копию {last ? `не сохраняли с ${fmtDate(last)}` : 'ещё не сохраняли'}. Ещё → Сохранить копию.</div>}
+      {needPhotos && <div className="warn">Есть фото клиентов, которых нет в копии. Ещё → Сохранить копию фото.</div>}
       <div className="between">
         <button className="link" aria-label="Прошлый месяц" onClick={() => go(-1)}>‹ Назад</button>
         <b className="month">{first.toLocaleDateString('ru-RU', { month: 'long' })} {y}</b>
@@ -196,6 +203,7 @@ function ClientCard({ c, d, onBack }: { c: Client; d: Data; onBack: () => void }
         {!c.max && c.phone && <p className="muted hint">MAX: номер скопируется — вставьте его в поиск. Или добавьте ссылку на профиль в «Изменить».</p>}
         <button className="btn big" onClick={() => sheet(<AppointmentForm client={c} />)}>{Icons.plus}Новый приём</button>
         <Consents c={c} />
+        <Photos key={c.id} c={c} />
         {lastVisit && (
           <Card title={'Последний приём · ' + fmtDate(lastVisit.date)}>
             {lastVisit.procs.map((p, i) => <div className="kv" key={i}><span>{p.name}</span><span>{p.prep || '—'}</span></div>)}
@@ -389,8 +397,11 @@ async function shareBackup(): Promise<boolean> {
     clients: await db.clients.toArray(), services: await db.services.toArray(), visits: await db.visits.toArray(), certs: await db.certs.toArray(), recs: await db.recs.toArray(),
     server: getServer() ?? undefined, // с ключом: иначе новый телефон не увидит согласия
   }
-  const name = `kosmetolog-kopiya-${today()}.json`
-  const body = JSON.stringify(data)
+  return shareFile(JSON.stringify(data), `kosmetolog-kopiya-${today()}.json`)
+}
+
+/** false — пользователь закрыл меню «Поделиться» */
+async function shareFile(body: BlobPart, name: string): Promise<boolean> {
   // ponytail: часть версий iOS не делится application/json — тогда тот же файл как text/plain
   const file = [new File([body], name, { type: 'application/json' }), new File([body], name, { type: 'text/plain' })]
     .find(f => navigator.canShare?.({ files: [f] }))
@@ -409,6 +420,27 @@ function BackupSection({ d }: { d: Data }) {
   const [last, setLast] = useState<string | undefined>(localStorage.lastBackup)
   const [msg, setMsg] = useState('')
   const [preview, setPreview] = useState<Backup | null>(null)
+  const [photoMsg, setPhotoMsg] = useState('')
+  const [ready, setReady] = useState<{ file: Blob; at: string } | null>(null) // собранная копия фото ждёт нажатия
+  const [busy, setBusy] = useState(false)
+  const [lostPhotos, setLostPhotos] = useState(0)
+  const photos = useLiveQuery(() => db.photos.count(), []) ?? 0
+  const lastPhotos = localStorage.lastPhotoBackup as string | undefined
+
+  async function savePhotos() {
+    setPhotoMsg(''); setBusy(true)
+    let r = ready
+    try {
+      r ??= { at: new Date().toISOString(), file: await photosFile() }
+      if (await shareFile(r.file, `kosmetolog-foto-${today()}.json`)) { localStorage.lastPhotoBackup = r.at; setPhotoMsg('Копия фото сохранена') }
+      setReady(null)
+    } catch (e) {
+      // фото собирались долго, и iPhone уже не считает это нажатием — просим нажать ещё раз
+      if ((e as Error).name === 'NotAllowedError' && r && !ready) setReady(r)
+      else { setReady(null); setPhotoMsg('Не получилось: ' + (e as Error).message) }
+    }
+    setBusy(false)
+  }
 
   async function save() {
     setMsg('')
@@ -420,12 +452,27 @@ function BackupSection({ d }: { d: Data }) {
     e.target.value = ''
     if (!f) return
     setMsg('')
-    try { setPreview(parseBackup(await f.text())) } catch (err) { setMsg((err as Error).message) }
+    try {
+      if (await isPhotosFile(f)) { setMsg('Загружаем фото…'); return setMsg(await restorePhotos(f)) }
+      const b = parseBackup(await f.text())
+      const owner = photoOwner(d.clients, b.clients)
+      setLostPhotos(await db.photos.filter(p => owner(p.clientId) === undefined).count())
+      setPreview(b)
+    } catch (err) { setMsg((err as Error).message) }
   }
   async function restore() {
     const b = preview!
     // одна транзакция: если что-то пойдёт не так, старые данные останутся нетронутыми
-    await db.transaction('rw', [db.clients, db.services, db.visits, db.certs, db.recs], async () => {
+    await db.transaction('rw', [db.clients, db.services, db.visits, db.certs, db.recs, db.photos], async () => {
+      // фото остаются у своих клиентов; если клиента в копии нет, его фото удаляются вместе с ним
+      const owner = photoOwner(await db.clients.toArray(), b.clients)
+      const ids = await db.photos.toCollection().primaryKeys()
+      for (const id of ids) {
+        const p = (await db.photos.get(id))!
+        const to = owner(p.clientId)
+        if (to === undefined) await db.photos.delete(id)
+        else if (to !== p.clientId) await db.photos.update(id, { clientId: to })
+      }
       await Promise.all([db.clients.clear(), db.services.clear(), db.visits.clear(), db.certs.clear()])
       await db.clients.bulkAdd(b.clients); await db.services.bulkAdd(b.services)
       await db.visits.bulkAdd(b.visits); await db.certs.bulkAdd(b.certs)
@@ -444,6 +491,11 @@ function BackupSection({ d }: { d: Data }) {
       <div className="card pad-all">
         <p className="muted">Последняя копия: {last ? fmtDate(last) : 'ещё не сохраняли'}. Сохраняйте раз в неделю — в «Файлы», Telegram или на почту.</p>
         <button className="btn" onClick={save}>Сохранить копию</button>
+        {photos > 0 && <>
+          <p className="muted top-gap">Фото до и после ({photos}) сохраняются отдельным файлом. Последняя копия фото: {lastPhotos ? fmtDate(iso(new Date(lastPhotos))) : 'ещё не сохраняли'}.</p>
+          <button className="btn" disabled={busy} onClick={savePhotos}>{busy ? 'Готовим фото…' : ready ? 'Готово, нажмите, чтобы сохранить' : 'Сохранить копию фото'}</button>
+          {photoMsg && <p className="msg">{photoMsg}</p>}
+        </>}
         <label className="btn ghost">Восстановить из копии<input type="file" accept=".json,application/json,text/plain" hidden onChange={pick} /></label>
         {msg && <p className="msg">{msg}</p>}
         {preview && (
@@ -451,6 +503,7 @@ function BackupSection({ d }: { d: Data }) {
             <b>Копия от {fmtDate(preview.exportedAt.slice(0, 10))}</b><br />
             В ней {counts(preview)}.<br /><br />
             Сейчас в приложении {counts(d)} — <b>эти данные будут заменены</b>.
+            {lostPhotos > 0 && <><br /><br /><b>Удалятся фото ({lostPhotos}) клиентов, которых в этой копии нет.</b> Если они нужны, сначала сохраните копию фото.</>}
             <button className="btn" onClick={restore}>Заменить данные копией</button>
             <button className="link" onClick={() => setPreview(null)}>Отмена</button>
           </div>
@@ -496,7 +549,8 @@ function Help() {
         <p><b>Где хранятся данные.</b> Только в этом телефоне, внутри приложения. В интернет ничего не отправляется. Исключение — согласия, если подключён сервер: на нём хранятся ФИО, процедура, дата и текст согласия.</p>
         <p className="alert"><b>Важно:</b> если удалить иконку приложения с экрана «Домой», удалятся все данные. Перед удалением, сменой телефона или сбросом — сохраните копию.</p>
         <p><b>Резервная копия.</b> «Сохранить копию» → выберите «Сохранить в Файлы», Telegram или почту. Делайте раз в неделю.</p>
-        <p><b>Новый телефон.</b> На старом сохраните копию. На новом откройте ссылку в Safari → «Поделиться» → «На экран Домой», запустите с иконки → Ещё → «Восстановить из копии».</p>
+        <p><b>Фото до и после.</b> Хранятся в карточке клиента и никуда не отправляются. В галерею телефона снимки из приложения не попадают, поэтому сохраняйте и вторую копию: «Сохранить копию фото».</p>
+        <p><b>Новый телефон.</b> На старом сохраните копию. На новом откройте ссылку в Safari → «Поделиться» → «На экран Домой», запустите с иконки → Ещё → «Восстановить из копии». Если есть копия фото, потом так же выберите и её.</p>
         <p><b>Обновления.</b> Когда выйдет новая версия, сверху появится «Доступна новая версия — Обновить». Данные при обновлении не трогаются.</p>
         <p><b>Сертификаты.</b> Один сертификат — один визит. Запись «Пришла» гасит сертификат, «Отменена» или «Не пришла» — освобождает его снова.</p>
         <p><b>Забыли PIN?</b> Сбросить его нельзя. Придётся удалить приложение (данные удалятся), установить заново и восстановить из копии.</p>

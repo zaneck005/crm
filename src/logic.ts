@@ -1,4 +1,4 @@
-import type { Cert, Client, Proc, Rec, Service, Visit } from './db'
+import type { Cert, Client, Photo, Proc, Rec, Service, Visit } from './db'
 
 // ---------- даты (строки ГГГГ-ММ-ДД, местное время) ----------
 const pad = (n: number, w = 2) => String(n).padStart(w, '0')
@@ -97,6 +97,40 @@ export function flowWords(text: string, maxW: number, start: number, width: (s: 
     else out.push(w)
   }
   return out
+}
+
+// ---------- фото до и после ----------
+export interface PhotoSet { proc: string; start: string; before: Photo[]; after: Photo[] }
+/** Фото клиента по процедурам: новые процедуры сверху, внутри — в порядке съёмки */
+export function photoSets(photos: Photo[]): PhotoSet[] {
+  const m = new Map<string, PhotoSet>()
+  for (const p of [...photos].sort((a, b) => a.at.localeCompare(b.at))) {
+    const key = p.start + p.proc
+    if (!m.has(key)) m.set(key, { proc: p.proc, start: p.start, before: [], after: [] })
+    m.get(key)![p.kind].push(p)
+  }
+  return [...m.values()].sort((a, b) => b.start.localeCompare(a.start) || a.proc.localeCompare(b.proc, 'ru'))
+}
+type Person = Pick<Client, 'id' | 'name' | 'phone'>
+/** Тот же человек: в карточке могли поправить имя или телефон, но не то и другое сразу */
+const samePerson = (a: Person, b: Person) => a.name === b.name || (!!a.phone && a.phone === b.phone)
+/** Чьи фото: номер клиента в копии → номер здесь; undefined — такого клиента нет (чужому фото не отдаём) */
+export function photoOwner(from: Person[], to: Person[]) {
+  const src = new Map(from.map(c => [c.id, c])), dst = new Map(to.map(c => [c.id, c]))
+  return (id: number): number | undefined => {
+    const a = src.get(id), b = dst.get(id)
+    if (!a) return undefined
+    if (b && samePerson(a, b)) return id
+    const same = to.filter(c => c.name === a.name && c.phone === a.phone)
+    return same.length === 1 ? same[0].id : undefined
+  }
+}
+export const PHOTOS_KIND = 'photos'
+export function photoHeader(line: string): { count: number; clients: Person[] } {
+  let o: any
+  try { o = JSON.parse(line) } catch { throw new Error('Файл с фото повреждён') }
+  if (o?.app !== APP || o.kind !== PHOTOS_KIND || !Array.isArray(o.clients)) throw new Error('Это не копия фото из этого приложения')
+  return o
 }
 
 // ---------- телефон ----------

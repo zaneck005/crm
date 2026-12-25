@@ -451,10 +451,13 @@ export function ClientForm({ client }: { client?: Client }) {
     const visits = db.visits.where('clientId').equals(client!.id)
     const n = await visits.count()
     const kept = client!.consents?.some(x => x.text) ? ' Полученные согласия тоже удалятся.' : ''
-    if (!ask(n ? `Удалить клиента и все его записи (${n})?${kept}` : 'Удалить клиента?' + kept)) return
+    const photos = db.photos.where('clientId').equals(client!.id)
+    const shots = await photos.count()
+    const lost = kept + (shots ? ` Фото до и после (${shots}) тоже удалятся.` : '')
+    if (!ask(n ? `Удалить клиента и все его записи (${n})?${lost}` : 'Удалить клиента?' + lost)) return
     const server = getServer(), ids = (client!.consents ?? []).filter(x => x.auto).map(x => x.code)
     if (server && ids.length) try { await deleteLinks(server, ids) } catch (e) { return setErr('Клиент не удалён. ' + (e as Error).message) }
-    await db.transaction('rw', db.clients, db.visits, async () => { await visits.delete(); await db.clients.delete(client!.id) })
+    await db.transaction('rw', db.clients, db.visits, db.photos, async () => { await visits.delete(); await photos.delete(); await db.clients.delete(client!.id) })
     close(null)
   }
 
