@@ -13,10 +13,9 @@ export function useData() {
   const visits = useLiveQuery(() => db.visits.toArray(), []) ?? []
   const certs = useLiveQuery(() => db.certs.toArray(), []) ?? []
   const services = useLiveQuery(() => db.services.toArray(), []) ?? []
-  const recs = useLiveQuery(() => db.recs.toArray(), []) ?? []
   services.sort((a, b) => a.name.localeCompare(b.name, 'ru'))
   clients.sort((a, b) => a.name.localeCompare(b.name, 'ru'))
-  return { clients, visits, certs, services, recs, cmap: new Map(clients.map(c => [c.id, c])) }
+  return { clients, visits, certs, services, cmap: new Map(clients.map(c => [c.id, c])) }
 }
 export type Data = ReturnType<typeof useData>
 
@@ -71,24 +70,13 @@ export const Icons = {
   max: svg(<><rect x="3" y="3" width="18" height="18" rx="6" /><path d="M8 16V8l4 5 4-5v8" /></>),
   plus: svg(<path d="M12 5v14M5 12h14" />),
   camera: svg(<><path d="M4 8h3l2-3h6l2 3h3a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z" /><circle cx="12" cy="13.5" r="3.5" /></>),
+  cross: svg(<path d="M7 7l10 10M17 7L7 17" />),
   share: svg(<><path d="M12 3v12M8 7l4-4 4 4" /><path d="M6 11H5v10h14V11h-1" /></>),
 }
 
 export const AddBtn = ({ onClick }: { onClick: () => void }) => (
   <button className="add" onClick={onClick} aria-label="Добавить">+</button>
 )
-
-/** Фото с телефона → JPEG до 1600px (белый фон вместо прозрачного) */
-export async function shrinkImage(f: File, max = 1600): Promise<string> {
-  const img = await createImageBitmap(f)
-  const k = Math.min(1, max / Math.max(img.width, img.height))
-  const cv = document.createElement('canvas')
-  cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k)
-  const g = cv.getContext('2d')!
-  g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height)
-  g.drawImage(img, 0, 0, cv.width, cv.height)
-  return cv.toDataURL('image/jpeg', 0.9)
-}
 
 /** Отправить картинку через меню «Поделиться» (WhatsApp, Telegram, MAX…). Синхронно до share — иначе iOS не разрешит */
 export function shareImage(title: string, dataUrl: string) {

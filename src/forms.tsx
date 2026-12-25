@@ -1,9 +1,9 @@
-import { useEffect, useState, type ChangeEvent } from 'react'
-import { ALL_PREPS, db, PROCEDURES, procsOf, type Proc, type Rec, type Cert, type Client, type Payment, type Service, type Status, type Visit } from './db'
+import { useEffect, useState } from 'react'
+import { ALL_PREPS, db, PROCEDURES, procsOf, type Proc, type Cert, type Client, type Payment, type Service, type Status, type Visit } from './db'
 import { addMonths, certInfo, chatLink, consentLink, consentText, matchConsent, total, certProblem, firstName, fmtDate, fmtPhone, matchClient, normCert, REC_TITLE, recKinds, today, type RecKind } from './logic'
 import { createLink, deleteLinks, getServer, randomId } from './server'
 import { drawRec, type RecImage } from './rec'
-import { CERT, Field, Icons, money, PAY, PhoneInput, shareImage, SheetFrame, shrinkImage, STATUS, useData, useSheet } from './ui'
+import { CERT, Field, Icons, money, PAY, PhoneInput, shareImage, SheetFrame, STATUS, useData, useSheet } from './ui'
 
 const ask = (q: string) => window.confirm(q)
 
@@ -391,39 +391,6 @@ export function ConsentPaste({ client, text: initial, error }: { client: Client;
         <Field label="Сообщение клиента из WhatsApp"><textarea rows={12} value={text} placeholder="Нажмите сюда и выберите «Вставить»" onChange={e => { setText(e.target.value); setErr('') }} /></Field>
       </div>
       <button className="btn" onClick={save}>Сохранить согласие</button>
-    </SheetFrame>
-  )
-}
-
-// ================= Рекомендация (картинка) =================
-export function RecForm({ rec }: { rec?: Rec }) {
-  const close = useSheet()
-  const [title, setTitle] = useState(rec?.title ?? '')
-  const [image, setImage] = useState(rec?.image ?? '')
-  const [err, setErr] = useState('')
-
-  async function pick(e: ChangeEvent<HTMLInputElement>) {
-    const f = e.target.files?.[0]
-    e.target.value = ''
-    if (!f) return
-    try { setImage(await shrinkImage(f)); setErr('') } catch { setErr('Не получилось открыть картинку') }
-  }
-  async function save() {
-    if (!title.trim()) return setErr('Введите название кнопки')
-    if (!image) return setErr('Выберите картинку')
-    await db.recs.put({ ...(rec && { id: rec.id }), title: title.trim(), image } as Rec)
-    close(null)
-  }
-
-  return (
-    <SheetFrame title={rec ? 'Рекомендация' : 'Новая рекомендация'} onSave={save}>
-      {err && <div className="alert">{err}</div>}
-      <div className="group">
-        <Field label="Название кнопки"><input value={title} placeholder="Например: После ботокса" onChange={e => setTitle(e.target.value)} /></Field>
-      </div>
-      {image && <img className="rec-preview" src={image} alt="" />}
-      <label className="btn ghost">{image ? 'Заменить картинку' : 'Выбрать картинку'}<input type="file" accept="image/*" hidden onChange={pick} /></label>
-      {rec && <button className="btn danger" onClick={async () => { if (ask('Удалить эту рекомендацию?')) { await db.recs.delete(rec.id); close(null) } }}>Удалить</button>}
     </SheetFrame>
   )
 }

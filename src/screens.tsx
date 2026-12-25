@@ -5,10 +5,10 @@ import {
   addDays, APP, certInfo, clientHistory, certProblem, fmtDate, fmtDay, fmtPhone, matchClient,
   addMonths, dayRevenue, iso, removeDay, total, nextCertNumber, normCert, parseBackup, photoOwner, today, type Backup, type CertState,
 } from './logic'
-import { AppointmentForm, CertForm, ClientForm, ConsentForm, ConsentPaste, MyPhone, RecForm, saveConsent, ServiceForm, VisitForm } from './forms'
+import { AppointmentForm, CertForm, ClientForm, ConsentForm, ConsentPaste, MyPhone, saveConsent, ServiceForm, VisitForm } from './forms'
 import { isPhotosFile, Photos, photosFile, restorePhotos } from './photos'
 import { connect, deleteLinks, getServer, serverName, setServer } from './server'
-import { AddBtn, CERT, Field, Icons, money, Search, Seg, shareImage, SheetFrame, STATUS, useData, useSheet, type Data } from './ui'
+import { AddBtn, CERT, Field, Icons, money, Search, Seg, SheetFrame, STATUS, useData, useSheet, type Data } from './ui'
 
 const Page = ({ title, sub, action, children }: { title: string; sub?: string; action?: ReactNode; children: ReactNode }) => (
   <>
@@ -210,18 +210,6 @@ function ClientCard({ c, d, onBack }: { c: Client; d: Data; onBack: () => void }
             {lastVisit.sum > 0 && <div className="kv"><span>Стоимость</span><b>{money(lastVisit.sum)}</b></div>}
           </Card>
         )}
-        <section>
-          <h2>Отправить рекомендацию</h2>
-          {d.recs.length ? (
-            <div className="recs">
-              {d.recs.map(r => (
-                <button key={r.id} onClick={() => shareImage(r.title, r.image)}>
-                  <img src={r.image} alt="" /><span>{r.title}</span>
-                </button>
-              ))}
-            </div>
-          ) : <div className="card empty">Картинок пока нет. Добавьте их: Ещё → Рекомендации.</div>}
-        </section>
         <div className="card top-gap">
           {kv('Телефон', fmtPhone(c.phone))}
           {kv('Потрачено за всё время', spent ? money(spent) : '')}
@@ -345,16 +333,6 @@ export function More() {
         ))}
       </Card>
       <button className="link" onClick={() => sheet(<ServiceForm />)}>+ Добавить услугу</button>
-      <Card title="Рекомендации (картинки для клиентов)" empty="Картинок пока нет">
-        {d.recs.map(r => (
-          <div className="item" key={r.id} role="button" tabIndex={0} onClick={() => sheet(<RecForm rec={r} />)}>
-            <img className="thumb" src={r.image} alt="" />
-            <div className="grow"><b>{r.title}</b></div>
-            <span className="chev">›</span>
-          </div>
-        ))}
-      </Card>
-      <button className="link" onClick={() => sheet(<RecForm />)}>+ Добавить рекомендацию</button>
       <ConsentSection />
       <BackupSection d={d} />
       <PinSection />
