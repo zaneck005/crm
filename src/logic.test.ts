@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { certInfo, certProblem, chatLink, clientHistory, consentLink, matchConsent, dayRevenue, firstName, flowWords, greeting, recKinds, removeDay, fmtPhone, total, nextCertNumber, normCert, normPhone, parseBackup, photoHeader, photoOwner, photoSets } from './logic.ts'
 import type { Cert, Client, Photo, Visit } from './db'
 
@@ -95,13 +96,19 @@ test('чат по номеру', () => {
   assert.equal(chatLink('tg', '7999123'), null)
 })
 
-test('согласие: процедура, номер и код доходят до страницы, но не уходят на сервер', () => {
-  const u = new URL(consentLink('https://example.com/crm/consent.html', 'Губы, Коррекция ботокс', '8 (999) 000-00-00', '1234-5678'))
+test('согласие: короткая ссылка читается страницей клиента, старая тоже', async () => {
+  const html = readFileSync(new URL('../public/consent.html', import.meta.url), 'utf8')
+  const src = html.slice(html.indexOf('const PROCS'), html.lastIndexOf("  document.querySelectorAll('.proc')"))
+  const read = (hash: string) => new Function('location', 'window', src + '}\nreadLink(); return { proc, phone, code, PROCS }')({ hash }, {})
+  const u = new URL(consentLink('https://example.com/crm/consent', [1, 2], '8 (900) 000-00-05', '0012-0034'))
   assert.equal(u.search, '')
-  const q = new URLSearchParams(u.hash.slice(1))
-  assert.equal(q.get('p'), 'Губы, Коррекция ботокс')
-  assert.equal(q.get('w'), '79990000000')
-  assert.equal(q.get('n'), '1234-5678')
+  assert.ok(u.hash.length <= 13, u.hash)
+  const { PROCS, ...got } = read(u.hash)
+  assert.deepEqual(got, { proc: 'Коррекция ботокс, Губы', phone: '79000000005', code: '0012-0034' })
+  assert.deepEqual(PROCS, Object.keys((await import('./db.ts')).PROCEDURES), 'список на странице совпадает с приложением')
+  const old = read('#' + new URLSearchParams({ p: 'Губы', n: '1234-5678', w: '79990000000' }))
+  assert.deepEqual([old.proc, old.phone, old.code], ['Губы', '79990000000', '1234-5678'])
+  for (const bad of ['', '#', '#abc', '#zzzzzzzzzzzzzzzz']) assert.equal(read(bad).phone, '')
 })
 
 test('согласие: принимается только полный ответ этого клиента', () => {

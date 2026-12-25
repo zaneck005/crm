@@ -7,7 +7,8 @@
     "dev": "vite --host",
     "build": "tsc && vite build",
     "preview": "vite preview --host",
-    "test": "node --test src/logic.test.ts"
+    "test": "node --test src/logic.test.ts",
+    "server": "mkdir -p dist-server && cp server/index.php server/.htaccess public/consent.html public/logo.png public/consent-card.jpg dist-server/"
   },
   "dependencies": {
     "dexie": "^4.4.7",

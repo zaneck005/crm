@@ -7,7 +7,8 @@ import {
 } from './logic'
 import { AppointmentForm, CertForm, ClientForm, ConsentForm, ConsentPaste, MyPhone, RecForm, saveConsent, ServiceForm, VisitForm } from './forms'
 import { isPhotosFile, Photos, photosFile, restorePhotos } from './photos'
-import { AddBtn, CERT, Icons, money, Search, Seg, shareImage, SheetFrame, STATUS, useData, useSheet, type Data } from './ui'
+import { connect, deleteLinks, getServer, serverName, setServer } from './server'
+import { AddBtn, CERT, Field, Icons, money, Search, Seg, shareImage, SheetFrame, STATUS, useData, useSheet, type Data } from './ui'
 
 const Page = ({ title, sub, action, children }: { title: string; sub?: string; action?: ReactNode; children: ReactNode }) => (
   <>
@@ -243,9 +244,12 @@ function Consents({ c }: { c: Client }) {
     const err = text ? await saveConsent(c.id, text) : 'Не получилось взять скопированное. Вставьте сообщение сами.'
     if (err) sheet(<ConsentPaste client={c} text={text} error={err} />)
   }
-  const del = (x: Consent) => {
-    if (window.confirm(x.text ? `Удалить полученное согласие (${x.proc}, ${fmtDate(x.got!)}) навсегда?` : 'Убрать это согласие из карточки?'))
-      db.clients.update(c.id, { consents: list.filter(y => y !== x) })
+  const del = async (x: Consent) => {
+    if (!window.confirm(x.text ? `Удалить полученное согласие (${x.proc}, ${fmtDate(x.got!)}) навсегда?` : 'Убрать это согласие из карточки?')) return
+    const server = getServer()
+    if (x.auto && server) try { await deleteLinks(server, [x.code]) } catch (e) { return window.alert('Согласие не удалено. ' + (e as Error).message) }
+    // список берём свежий: пока шёл запрос, мог прийти другой ответ
+    await db.clients.where('id').equals(c.id).modify(y => { y.consents = (y.consents ?? []).filter(z => z.code !== x.code) })
   }
   return (
     <section>
@@ -256,7 +260,7 @@ function Consents({ c }: { c: Client }) {
             <div className="consent" key={x.code}>
               <b>{x.proc}</b>
               <div><span className={'badge' + (x.text ? ' came' : '')}>{x.text ? 'Согласие получено ' + fmtDate(x.got!) : `Отправлено ${fmtDate(x.sent)}, ждём ответа`}</span></div>
-              {!x.text && <button className="btn small" onClick={paste}>Вставить согласие</button>}
+              {!x.text && !x.auto && <button className="btn small" onClick={paste}>Вставить согласие</button>}
               <div className="between">
                 {x.text && <button className="link" onClick={() => sheet(<ConsentText c={c} x={x} />)}>Показать согласие</button>}
                 <button className="link danger" onClick={() => del(x)}>{x.text ? 'Удалить' : 'Убрать'}</button>
@@ -351,10 +355,7 @@ export function More() {
         ))}
       </Card>
       <button className="link" onClick={() => sheet(<RecForm />)}>+ Добавить рекомендацию</button>
-      <section>
-        <h2>Согласие клиента</h2>
-        <div className="group"><MyPhone /></div>
-      </section>
+      <ConsentSection />
       <BackupSection d={d} />
       <PinSection />
       <Help />
@@ -362,10 +363,39 @@ export function More() {
   )
 }
 
+/** Куда приходят согласия: на сервер (сами) или в WhatsApp администратора */
+function ConsentSection() {
+  const [server, setS] = useState(getServer)
+  const [url, setUrl] = useState('')
+  const [msg, setMsg] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function join() {
+    setBusy(true); setMsg('')
+    try { const s = await connect(url); setServer(s); setS(s) } catch (e) { setMsg((e as Error).message) }
+    setBusy(false)
+  }
+  return (
+    <section>
+      <h2>Согласие клиента</h2>
+      {server
+        ? <div className="card pad-all">Согласия приходят сами через <b>{serverName(server)}</b>. Сохраните резервную копию: без неё новый телефон не подключится к серверу.</div>
+        : <>
+            <div className="group"><MyPhone /></div>
+            <div className="group">
+              <Field label="Адрес сервера согласий (если есть)"><input type="url" autoCapitalize="none" autoCorrect="off" placeholder="teloveti.ru" value={url} onChange={e => setUrl(e.target.value)} /></Field>
+              {msg && <div className="note">{msg}</div>}
+              <button className="link pad" disabled={busy || !url.trim()} onClick={join}>{busy ? 'Подключаем…' : 'Подключить'}</button>
+            </div>
+          </>}
+    </section>
+  )
+}
+
 async function shareBackup(): Promise<boolean> {
   const data = {
     app: APP, version: 1, exportedAt: new Date().toISOString(),
     clients: await db.clients.toArray(), services: await db.services.toArray(), visits: await db.visits.toArray(), certs: await db.certs.toArray(), recs: await db.recs.toArray(),
+    server: getServer() ?? undefined, // с ключом: иначе новый телефон не увидит согласия
   }
   return shareFile(JSON.stringify(data), `kosmetolog-kopiya-${today()}.json`)
 }
@@ -448,6 +478,7 @@ function BackupSection({ d }: { d: Data }) {
       await db.visits.bulkAdd(b.visits); await db.certs.bulkAdd(b.certs)
       if (Array.isArray(b.recs)) { await db.recs.clear(); await db.recs.bulkAdd(b.recs) } // в старых копиях картинок нет — оставляем текущие
     })
+    if (b.server?.url && b.server.key) setServer(b.server)
     setPreview(null)
     setMsg('Данные восстановлены из копии')
   }
@@ -515,7 +546,7 @@ function Help() {
     <section>
       <h2>Инструкция</h2>
       <div className="card pad-all help">
-        <p><b>Где хранятся данные.</b> Только в этом телефоне, внутри приложения. В интернет ничего не отправляется.</p>
+        <p><b>Где хранятся данные.</b> Только в этом телефоне, внутри приложения. В интернет ничего не отправляется. Исключение — согласия, если подключён сервер: на нём хранятся ФИО, процедура, дата и текст согласия.</p>
         <p className="alert"><b>Важно:</b> если удалить иконку приложения с экрана «Домой», удалятся все данные. Перед удалением, сменой телефона или сбросом — сохраните копию.</p>
         <p><b>Резервная копия.</b> «Сохранить копию» → выберите «Сохранить в Файлы», Telegram или почту. Делайте раз в неделю.</p>
         <p><b>Фото до и после.</b> Хранятся в карточке клиента и никуда не отправляются. В галерею телефона снимки из приложения не попадают, поэтому сохраняйте и вторую копию: «Сохранить копию фото».</p>

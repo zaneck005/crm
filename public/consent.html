@@ -6,6 +6,15 @@
 <meta name="format-detection" content="telephone=no">
 <meta name="robots" content="noindex">
 <title>Согласие на процедуру</title>
+<meta name="description" content="Прочитайте, отметьте пункты и отправьте ответ">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="TE LOVE TI">
+<meta property="og:title" content="Согласие на процедуру">
+<meta property="og:description" content="Прочитайте, отметьте пункты и отправьте ответ">
+<meta property="og:image" content="https://zaneck005.github.io/crm/consent-card.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <style>
 :root {
   --bg: #f6f0e8; --card: #fff; --text: #2e2820; --muted: #75685a; --line: #ede5da;
@@ -140,8 +149,8 @@ button:disabled { background: #d9cdbc; color: #6b5d4a; cursor: default; }
 <main id="done" hidden>
   <div class="ok"></div>
   <h1 tabindex="-1">Остался один шаг</h1>
-  <p>Откроется WhatsApp с готовым сообщением. Нажмите в нём «Отправить», и мы получим ваше согласие.</p>
-  <section>
+  <p id="doneText">Откроется WhatsApp с готовым сообщением. Нажмите в нём «Отправить», и мы получим ваше согласие.</p>
+  <section id="doneData">
     <div class="field"><span>ФИО</span><b id="doneFio"></b></div>
     <div class="field"><span>Название процедуры</span><b class="proc"></b></div>
     <div class="field"><span>Дата и время</span><b id="doneAt"></b></div>
@@ -151,13 +160,56 @@ button:disabled { background: #d9cdbc; color: #6b5d4a; cursor: default; }
 
 <script>
 const $ = s => document.querySelector(s)
-// Приложение передаёт в ссылке после # процедуру (p), номер согласия (n) и WhatsApp администратора (w). Эта часть адреса на сервер не уходит
+// Порядок и названия — как в PROCEDURES приложения (src/db.ts)
+const PROCS = ['Ботокс', 'Коррекция ботокс', 'Губы', 'Коррекция губ', 'Био', 'Липолитик']
+const B62 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
+// После # приложение передаёт процедуры, WhatsApp администратора и номер согласия. Эта часть адреса на сервер не уходит
 let proc = '', phone = '', code = ''
+// Страница со своего сервера (server/index.php): процедура приходит от него, ответ уходит туда же, WhatsApp не нужен
+const server = window.CONSENT
+function showSent(title, text) {
+  $('#done h1').textContent = title
+  $('#doneText').textContent = text
+  $('#wa').hidden = true
+  $('#page').hidden = true; $('#done').hidden = false
+  scrollTo(0, 0); $('#done h1').focus()
+}
+async function sendToServer(fio) {
+  $('#send').disabled = true
+  $('#left').textContent = 'Отправляем…'
+  let r, res = {}
+  try {
+    r = await fetch(location.pathname, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fio, ticks: boxes.filter(b => b.checked).length }) })
+    res = await r.json()
+  } catch { /* нет связи — ниже попросим повторить */ }
+  if (res.error === 'signed') { $('#doneData').hidden = true; return showSent('Согласие уже отправлено', 'Мы его получили. Больше ничего делать не нужно.') }
+  if (!res.ok) { $('#send').disabled = false; $('#left').textContent = 'Не получилось отправить. Проверьте интернет и нажмите ещё раз'; return }
+  $('#doneFio').textContent = fio
+  $('#doneAt').textContent = res.at
+  showSent('Согласие отправлено', 'Спасибо! Мы его получили. Страницу можно закрыть.')
+}
 function readLink() {
-  const q = new URLSearchParams(location.hash.slice(1))
-  proc = (q.get('p') || '').slice(0, 200)
-  phone = /^7\d{10}$/.test(q.get('w') || '') ? q.get('w') : ''
-  code = /^\d{4}-\d{4}$/.test(q.get('n') || '') ? q.get('n') : ''
+  if (server) {
+    proc = server.proc
+    document.querySelectorAll('.proc').forEach(e => { e.textContent = proc })
+    $('#bad').hidden = !!proc
+    if (server.signed) { $('#doneData').hidden = true; showSent('Согласие уже отправлено', 'Мы его получили. Больше ничего делать не нужно.') }
+    return
+  }
+  const h = location.hash.slice(1)
+  proc = phone = code = ''
+  if (h.includes('=')) { // ссылки, отправленные до короткого вида
+    const q = new URLSearchParams(h)
+    proc = (q.get('p') || '').slice(0, 200)
+    phone = /^7\d{10}$/.test(q.get('w') || '') ? q.get('w') : ''
+    code = /^\d{4}-\d{4}$/.test(q.get('n') || '') ? q.get('n') : ''
+  } else if (/^[0-9A-Za-z]{10,16}$/.test(h)) {
+    const m = String([...h].reduce((n, c) => n * 62n + BigInt(B62.indexOf(c)), 0n)).match(/^(\d+)(\d{10})(\d{4})(\d{4})$/)
+    if (m && +m[1] < 2 ** PROCS.length) {
+      proc = PROCS.filter((_, i) => +m[1] & (1 << i)).join(', ')
+      phone = '7' + m[2]; code = m[3] + '-' + m[4]
+    }
+  }
   document.querySelectorAll('.proc').forEach(e => { e.textContent = proc })
   $('#bad').hidden = !!(proc && phone && code)
 }
@@ -169,15 +221,17 @@ const fioOk = () => $('#fio').value.trim().split(/\s+/).filter(w => w.length > 1
 function refresh() {
   const n = boxes.filter(b => !b.checked).length
   const todo = [n && `поставить галочки: ${n}`, !fioOk() && 'написать фамилию и имя'].filter(Boolean)
-  $('#send').disabled = todo.length > 0 || !proc || !phone || !code
+  $('#send').disabled = todo.length > 0 || !proc || (!server && (!phone || !code))
   $('#left').textContent = todo.length ? 'Осталось ' + todo.join(' и ') : 'Всё заполнено, можно отправлять'
 }
 $('#form').addEventListener('input', refresh)
 $('#form').addEventListener('submit', e => {
   e.preventDefault()
   if ($('#send').disabled) return
+  const fio = $('#fio').value.trim().replace(/\s+/g, ' ')
+  if (server) return sendToServer(fio) // дату и время ставит сервер
   const now = new Date() // дата и время фиксируются в момент нажатия
-  const fio = $('#fio').value.trim().replace(/\s+/g, ' '), at = `${day(now)}, ${time(now)}`
+  const at = `${day(now)}, ${time(now)}`
   const text = [
     'Согласие на косметологическую процедуру', 'Номер согласия: ' + code, '',
     'ФИО: ' + fio, 'Процедура: ' + proc, 'Дата: ' + at, '',

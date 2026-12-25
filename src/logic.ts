@@ -50,11 +50,17 @@ export function chatLink(app: 'wa' | 'tg', phone: string) {
   if (p.length !== 11) return null
   return app === 'wa' ? 'https://wa.me/' + p : 'https://t.me/+' + p
 }
-/** Ссылка на страницу согласия. Всё после # остаётся в телефоне клиента и на сервер сайта не уходит */
-export const consentLink = (page: string, proc: string, phone: string, code: string) =>
-  page + '#' + new URLSearchParams({ p: proc, n: code, w: normPhone(phone) })
+const B62 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
+/** Ссылка на страницу согласия. После # — одно число в 62-ричной записи: процедуры (биты), телефон без 7 (10 цифр),
+ *  номер согласия (8 цифр). Эта часть остаётся в телефоне клиента и на сервер сайта не уходит */
+export function consentLink(page: string, procs: number[], phone: string, code: string) {
+  const mask = procs.reduce((m, i) => m | (1 << i), 0)
+  let n = BigInt(mask + normPhone(phone).slice(1) + digits(code)), s = ''
+  for (; n > 0n; n /= 62n) s = B62[Number(n % 62n)] + s
+  return page + '#' + s
+}
 export const consentText = (link: string) =>
-  'Здравствуйте! Перед процедурой, пожалуйста, прочитайте согласие, отметьте пункты и нажмите «Отправить согласие»:\n' + link
+  'Здравствуйте! Перед процедурой, пожалуйста, прочитайте согласие, отметьте пункты и нажмите «Отправить согласие».\n\n' + link
 /** Проверить сообщение клиента (его составляет public/consent.html) и найти, на какое отправленное согласие это ответ */
 export function matchConsent(text: string, c: Client, all: Client[]): { index: number; text: string } | { error: string } {
   const get = (k: string) => text.match(new RegExp(k + ':[ \\t]*(.+)'))?.[1].trim() ?? ''
@@ -197,7 +203,7 @@ export const total = (xs: number[]) => xs.reduce((s, x) => s + x, 0)
 
 // ---------- резервные копии ----------
 export const APP = 'crm-kosmetolog'
-export interface Backup { app: string; version: number; exportedAt: string; clients: Client[]; services: Service[]; visits: Visit[]; certs: Cert[]; recs?: Rec[] }
+export interface Backup { app: string; version: number; exportedAt: string; clients: Client[]; services: Service[]; visits: Visit[]; certs: Cert[]; recs?: Rec[]; server?: { url: string; key: string } }
 const KEYS = ['clients', 'services', 'visits', 'certs'] as const
 
 export function parseBackup(text: string): Backup {
