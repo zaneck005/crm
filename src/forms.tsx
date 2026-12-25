@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react'
-import { ALL_PREPS, db, PROCEDURES, procsOf, type Proc, type Remind, type Cert, type Client, type Payment, type Service, type Status, type Visit } from './db'
-import { addMonths, certInfo, chatLink, consentLink, consentText, matchConsent, total, certProblem, firstName, lastRemind, fmtDate, fmtPhone, matchClient, normCert, REC_TITLE, recKinds, today, type RecKind } from './logic'
+import { ALL_PREPS, db, PROCEDURES, procsOf, type Proc, type Cert, type Client, type Payment, type Service, type Status, type Visit } from './db'
+import { addMonths, certInfo, chatLink, consentLink, consentText, matchConsent, total, certProblem, firstName, fmtDate, fmtPhone, matchClient, normCert, REC_TITLE, recKinds, today, type RecKind } from './logic'
 import { createLink, deleteLinks, getServer, randomId } from './server'
-import { RemindSelect } from './recall'
 import { drawRec, type RecImage } from './rec'
-import { CERT, copyToChat, Field, Icons, money, PAY, PhoneInput, SentNote, shareImage, SheetFrame, STATUS, useData, useSheet } from './ui'
+import { CERT, Field, Icons, money, PAY, PhoneInput, shareImage, SheetFrame, STATUS, useData, useSheet } from './ui'
 
 const ask = (q: string) => window.confirm(q)
 
@@ -33,7 +32,13 @@ function RecSend({ procs, clientName, phone }: { procs: Proc[]; clientName: stri
     return () => { live = false; clearTimeout(t) }
   }, [key, name])
 
-  const toChat = async (app: string, url: string, img: RecImage) => setSent({ app, url, copied: await copyToChat(url, img.png) })
+  /** Скопировать картинку и открыть чат по номеру. Копирование — первым делом: iOS разрешает его только сразу по нажатию */
+  async function toChat(app: string, url: string, img: RecImage) {
+    let copied = true
+    try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': img.png })]) } catch { copied = false }
+    setSent({ app, url, copied })
+    if (copied) window.open(url, '_blank', 'noopener') // если iOS не откроет чат сам, ниже останется кнопка
+  }
 
   const wa = chatLink('wa', phone), tg = chatLink('tg', phone)
   if (!kinds.length) return null
@@ -59,7 +64,12 @@ function RecSend({ procs, clientName, phone }: { procs: Proc[]; clientName: stri
           </div>
         ))}
         {!wa && <p className="muted rec-hint">Чтобы отправить по номеру, укажите полный телефон клиента в его карточке.</p>}
-        {sent && <SentNote sent={sent} />}
+        {sent && (sent.copied ? (
+          <div className="warn">
+            <b>Картинка скопирована.</b> В чате {sent.app} нажмите на поле сообщения, выберите «Вставить» и отправьте.
+            <a className="btn" href={sent.url} target="_blank" rel="noreferrer">Открыть чат {sent.app}</a>
+          </div>
+        ) : <div className="alert">Не получилось скопировать картинку. Нажмите кнопку ещё раз или отправьте картинку верхней кнопкой.</div>)}
       </div>
     </div>
   )
@@ -242,9 +252,6 @@ export function AppointmentForm({ client }: { client: Client }) {
   const [procs, setProcs] = useState<Proc[]>([{ name: Object.keys(PROCEDURES)[0], prep: '' }])
   const [sum, setSum] = useState('')
   const [err, setErr] = useState('')
-  const { clients } = useData()
-  const [picked, setPicked] = useState<{ r?: Remind } | null>(null) // null — срок не трогали: подставляем прошлый для этой процедуры
-  const remind = picked ? picked.r : procs.map(p => lastRemind(clients, p.name)).find(r => r !== undefined)
   const had = client.payments?.[date] ?? 0
 
   async function save() {
@@ -254,7 +261,7 @@ export function AppointmentForm({ client }: { client: Client }) {
     if (+sum > 0) payments[date] = had + +sum // второй приём в тот же день — суммы складываются
     await db.clients.update(client.id, {
       visitDate: date, payments,
-      procedures: [...procsOf(client), ...procs.map(p => ({ ...p, date, ...(remind !== undefined && { remind }) }))],
+      procedures: [...procsOf(client), ...procs.map(p => ({ ...p, date }))],
     })
     close(null)
   }
@@ -276,9 +283,6 @@ export function AppointmentForm({ client }: { client: Client }) {
         <Field label="Стоимость, ₽"><input className="sum" type="number" inputMode="numeric" placeholder="0" value={sum} onChange={e => setSum(e.target.value)} /></Field>
         {had > 0 && <div className="note muted">За этот день уже записано {money(had)} — новая сумма прибавится.</div>}
       </div>
-      {procs.length > 0 && <div className="group">
-        <Field label="Когда ждём снова"><RemindSelect value={remind} onChange={r => setPicked({ r })} /></Field>
-      </div>}
       <button className="btn" onClick={save}>Сохранить приём</button>
     </SheetFrame>
   )
