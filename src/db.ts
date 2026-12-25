@@ -15,9 +15,9 @@ export interface Recall { wrote?: string; put?: string; until?: string }
  *  text — полученное согласие целиком, после сохранения не меняется; auto — ответ приходит сам через сервер, code — его адрес */
 export interface Consent { code: string; proc: string; sent: string; got?: string; text?: string; auto?: boolean }
 /** date — дата приёма (ГГГГ-ММ-ДД); у старых записей может не быть.
- *  remind — через сколько позвать снова или точная дата (ГГГГ-ММ-ДД): '' — не напоминать, нет значения — ещё не выбрали.
- *  reminded — когда отправили открытку-напоминание */
-export interface Proc { name: string; prep: string; date?: string; remind?: Remind; reminded?: string }
+ *  remind — через сколько ждём клиента снова или точная дата (ГГГГ-ММ-ДД): '' — не напоминать, нет значения — ещё не выбрали.
+ *  reminded — когда отправили открытку-напоминание; later — «Отложить»: до этой даты в списке не показывать */
+export interface Proc { name: string; prep: string; date?: string; remind?: Remind; reminded?: string; later?: string }
 export type RemindTerm = '7d' | '14d' | '1m' | '3m' | '6m'
 export type Remind = RemindTerm | `${number}-${number}-${number}` | ''
 
