@@ -1,20 +1,16 @@
 ﻿import { useEffect, useState, type ReactNode } from 'react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { Calendar, Certs, Clients, More, SHOW_CERTS } from './screens'
-import { DueCount, Recall } from './recall'
 import { db } from './db'
-import { today } from './logic'
 import { fetchSigned, getServer } from './server'
 import { Icons, SheetCtx } from './ui'
 
 const ios = /iPhone|iPad|iPod/.test(navigator.userAgent)
 const installed = (navigator as { standalone?: boolean }).standalone === true || matchMedia('(display-mode: standalone)').matches
 
-const RECALL = 'Пора позвать'
 const TABS: [string, () => ReactNode, ReactNode][] = [
   ['Выручка', Calendar, Icons.visits],
   ['Клиенты', Clients, Icons.clients],
-  [RECALL, Recall, Icons.recall],
   ...(SHOW_CERTS ? [['Сертификаты', Certs, Icons.certs] as [string, () => ReactNode, ReactNode]] : []),
   ['Ещё', More, Icons.more],
 ]
@@ -40,7 +36,6 @@ export default function App() {
 function Main() {
   const [tab, setTab] = useState(0)
   const [sheet, setSheet] = useState<ReactNode>(null)
-  const [, setDay] = useState(today) // приложение неделями не закрывают: на новый день экран и число на вкладке обновляются
   const [locked, setLocked] = useState(() => !!localStorage.pin)
   const { needRefresh: [needRefresh], updateServiceWorker } = useRegisterSW({
     onRegisteredSW: (_, r) => { if (r) setInterval(() => r.update(), 60 * 60 * 1000) },
@@ -48,7 +43,7 @@ function Main() {
 
   useEffect(() => { navigator.storage?.persist?.() }, [])
   useEffect(() => { // нет связи — попробуем в следующий раз
-    const f = () => { if (!document.hidden) { setDay(today()); syncConsents().catch(() => {}) } }
+    const f = () => { if (!document.hidden) syncConsents().catch(() => {}) }
     f()
     const t = setInterval(f, 15000)
     document.addEventListener('visibilitychange', f)
@@ -74,7 +69,7 @@ function Main() {
       <main><Screen /></main>
       <nav className="tabs">
         {TABS.map(([label, , icon], i) => (
-          <button key={label} className={i === tab ? 'on' : ''} onClick={() => { setTab(i); scrollTo(0, 0) }}>{icon}{label === RECALL && <DueCount />}<span>{label}</span></button>
+          <button key={label} className={i === tab ? 'on' : ''} onClick={() => { setTab(i); scrollTo(0, 0) }}>{icon}<span>{label}</span></button>
         ))}
       </nav>
       {sheet && <div className="overlay">{sheet}</div>}

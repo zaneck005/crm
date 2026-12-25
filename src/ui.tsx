@@ -63,7 +63,6 @@ export const Icons = {
   visits: svg(<><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M3 10h18M8 3v4M16 3v4" /></>),
   clients: svg(<><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 4-6 8-6s8 2 8 6" /></>),
   certs: svg(<><rect x="3" y="8" width="18" height="13" rx="2" /><path d="M3 12h18M12 8v13M12 8C10 4 6 4 6 6.5S12 8 12 8zm0 0c2-4 6-4 6-1.5S12 8 12 8z" /></>),
-  recall: svg(<><path d="M6 10a6 6 0 0112 0c0 5 2 6 2 7H4c0-1 2-2 2-7z" /><path d="M10 20.5a2.2 2.2 0 004 0" /></>),
   more: svg(<><circle cx="5" cy="12" r="1.3" /><circle cx="12" cy="12" r="1.3" /><circle cx="19" cy="12" r="1.3" /></>),
   phone: svg(<path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z" />),
   chat: svg(<path d="M4 20l1.3-3.9A8 8 0 1112 20a8 8 0 01-4.1-1.1L4 20z" />),
@@ -79,26 +78,12 @@ export const AddBtn = ({ onClick }: { onClick: () => void }) => (
   <button className="add" onClick={onClick} aria-label="Добавить">+</button>
 )
 
-/** Скопировать картинку и открыть чат по номеру. Копирование — первым делом: iOS разрешает его только сразу по нажатию */
-export async function copyToChat(url: string, png: Blob) {
-  try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]) } catch { return false }
-  window.open(url, '_blank', 'noopener') // если iOS не откроет чат сам, ниже останется кнопка
-  return true
-}
-export const SentNote = ({ sent }: { sent: { app: string; url: string; copied: boolean } }) => sent.copied ? (
-  <div className="warn">
-    <b>Картинка скопирована.</b> В чате {sent.app} нажмите на поле сообщения, выберите «Вставить» и отправьте.
-    <a className="btn" href={sent.url} target="_blank" rel="noreferrer">Открыть чат {sent.app}</a>
-  </div>
-) : <div className="alert">Не получилось скопировать картинку. Нажмите кнопку ещё раз или отправьте картинку через «Поделиться».</div>
-
-/** Отправить картинку через меню «Поделиться» (WhatsApp, Telegram, MAX…); false — меню закрыли, не отправив. Синхронно до share — иначе iOS не разрешит */
-export async function shareImage(title: string, dataUrl: string): Promise<boolean> {
+/** Отправить картинку через меню «Поделиться» (WhatsApp, Telegram, MAX…). Синхронно до share — иначе iOS не разрешит */
+export function shareImage(title: string, dataUrl: string) {
   const bin = atob(dataUrl.split(',')[1])
   const bytes = Uint8Array.from(bin, ch => ch.charCodeAt(0))
   const file = new File([bytes], (title || 'рекомендация') + '.jpg', { type: 'image/jpeg' })
-  if (navigator.canShare?.({ files: [file] })) return navigator.share({ files: [file] }).then(() => true, () => false)
+  if (navigator.canShare?.({ files: [file] })) return navigator.share({ files: [file] }).catch(() => {})
   const a = document.createElement('a') // компьютер: просто скачать
   a.href = dataUrl; a.download = file.name; a.click()
-  return true
 }
