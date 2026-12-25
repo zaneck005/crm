@@ -1,4 +1,4 @@
-import type { Cert, Client, Photo, Proc, Rec, Service, Visit } from './db'
+import type { Cert, Client, Photo, Proc, Rec, Remind, RemindTerm, Service, Visit } from './db'
 
 // ---------- даты (строки ГГГГ-ММ-ДД, местное время) ----------
 const pad = (n: number, w = 2) => String(n).padStart(w, '0')
@@ -29,6 +29,109 @@ export function removeDay(procs: Proc[], payments: Record<string, number> = {}, 
   return { procedures: left, payments: rest, visitDate }
 }
 
+// ---------- кого пора позвать ----------
+/** Сроки напоминания: название, дни, месяцы */
+export const REMIND: Record<RemindTerm, [string, number, number]> = {
+  '7d': ['Через неделю', 7, 0], '14d': ['Через 2 недели', 14, 0], '1m': ['Через месяц', 0, 1], '3m': ['Через 3 месяца', 0, 3], '6m': ['Через полгода', 0, 6],
+}
+const isTerm = (r: Remind): r is RemindTerm => r in REMIND
+/** Когда звать: срок считается от приёма, точная дата — как есть */
+export const remindDate = (from: string, r: Exclude<Remind, ''>): string => (isTerm(r) ? addMonths(addDays(from, REMIND[r][1]), REMIND[r][2]) : r)
+/** Коррекция → её процедура: это один и тот же курс, последний приём из двух заменяет напоминание прошлого */
+const BASE: Record<string, string> = { 'коррекция ботокс': 'ботокс', 'коррекция губ': 'губы' }
+const baseOf = (name: string) => { const n = name.trim().toLowerCase(); return BASE[n] ?? n }
+/** После ботокса и губ в первые два месяца зовём на коррекцию, позже — на повтор */
+const CORRECTION_DAYS = 60
+
+/** Последний приём по каждой процедуре (дата есть всегда) */
+export function lastProcs(procs: Proc[]) {
+  const m = new Map<string, Proc & { date: string }>()
+  for (const p of procs) if (p.date && p.date >= (m.get(baseOf(p.name))?.date ?? '')) m.set(baseOf(p.name), { ...p, date: p.date })
+  return [...m.values()]
+}
+/** Срок, который выбирали для этой процедуры в последний раз; точные даты и «не напоминать» не повторяем */
+export function lastRemind(clients: Client[], name: string): Remind | undefined {
+  let best: Proc | undefined
+  for (const c of clients) for (const p of c.procedures ?? [])
+    if (typeof p !== 'string' && p.name === name && p.remind && isTerm(p.remind) && (p.date ?? '') >= (best?.date ?? '')) best = p
+  return best?.remind
+}
+/** Поменять напоминание у последнего приёма по процедуре */
+export const patchLast = (procs: Proc[], last: Proc, patch: Partial<Pick<Proc, 'remind' | 'reminded'>>): Proc[] =>
+  procs.map(p => (p.date === last.date && baseOf(p.name) === baseOf(last.name) ? { ...p, ...patch } : p))
+
+/** Открытка: «пора на коррекцию» или «давно не виделись» */
+export type CardKind = 'correction' | 'long'
+export const cardKind = (p: Proc & { date: string }, on: string): CardKind =>
+  (['ботокс', 'губы'].includes(p.name.trim().toLowerCase()) && on <= addDays(p.date, CORRECTION_DAYS) ? 'correction' : 'long')
+
+/** Сколько месяцев без визитов считаем «давно не были» и через сколько месяцев напоминание можно повторить */
+export const LONG_MONTHS = 6
+export const REPEAT_MONTHS = 1
+
+/** asked — подошла дата, которую выбрал администратор; long — дату не выбирали, но давно не были; reminded — недавно напомнили, ждём ответа */
+export type RecallGroup = 'asked' | 'long' | 'reminded'
+export type RecallItem = Proc & { date: string; due: string }
+export interface RecallRow { c: Client; group: RecallGroup; items: RecallItem[]; due: string }
+/** Весь список: клиент стоит в одной группе, дольше всех ждут — сверху; unset — кому дату ещё не выбрали */
+export function recallList(clients: Client[], visits: Visit[], on: string) {
+  const rows: RecallRow[] = [], unset: Client[] = []
+  const byClient = new Map<number, Proc[]>()
+  // приёмы по сертификатам хранятся отдельно от процедур в карточке
+  for (const v of visits) if (v.status === 'came' || (v.status === 'booked' && v.date > on))
+    byClient.set(v.clientId, [...(byClient.get(v.clientId) ?? []), { name: v.service, prep: '', date: v.date, remind: '' }])
+  for (const c of clients) {
+    const last = lastProcs([...(c.procedures ?? []).filter(p => typeof p !== 'string') as Proc[], ...(byClient.get(c.id) ?? [])])
+    const items = last.map(p => ({ ...p, due: p.remind ? remindDate(p.date, p.remind) : '' }))
+    const asked = items.filter(p => p.due && p.due <= on && p.date <= on)
+    const came = last.map(p => p.date).sort().pop() ?? ''
+    // давно не были: ни одного приёма за полгода и на будущее ничего не назначено
+    const long = came && came <= addMonths(on, -LONG_MONTHS) && !items.some(p => p.due > on)
+      ? items.filter(p => p.remind === undefined).map(p => ({ ...p, due: addMonths(p.date, LONG_MONTHS) })) : []
+    // напомнили после того, как подошла дата, — месяц не предлагаем снова
+    const waiting = (p: RecallItem) => !!p.reminded && p.reminded >= p.due && addMonths(p.reminded, REPEAT_MONTHS) > on
+    const add = (group: RecallGroup, xs: RecallItem[]) => {
+      if (!xs.length) return false
+      xs.sort((a, b) => a.due.localeCompare(b.due))
+      return rows.push({ c, group, items: xs, due: xs[0].due }) > 0
+    }
+    if (!add('asked', asked.filter(p => !waiting(p))) && !add('reminded', asked) && !add('long', long.filter(p => !waiting(p)))) add('reminded', long)
+    if (c.procedures?.length && !long.length && (!last.length || last.some(p => p.remind === undefined))) unset.push(c)
+  }
+  rows.sort((a, b) => a.due.localeCompare(b.due) || a.c.name.localeCompare(b.c.name, 'ru'))
+  return { rows, unset }
+}
+
+/** Прежний вид: «Написали» и «Отложить» хранились на клиента, теперь — у каждой процедуры */
+export function moveRecall(c: Client): Client {
+  const { recall: r, ...rest } = c
+  if (!r) return c
+  let procs = (c.procedures ?? []) as Proc[]
+  for (const p of lastProcs(procs.filter(p => typeof p !== 'string'))) {
+    if (!p.remind) continue
+    const due = remindDate(p.date, p.remind)
+    if (r.put && r.until !== undefined && (r.until === '' || (p.date < r.put && due < r.until))) procs = patchLast(procs, p, { remind: r.until as Remind })
+    if (r.wrote && p.date < r.wrote && due <= r.wrote) procs = patchLast(procs, p, { reminded: r.wrote })
+  }
+  return { ...rest, procedures: procs }
+}
+
+const plural = (n: number, one: string, few: string, many: string) =>
+  `${n} ${n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many}`
+/** Как давно был приём: «визит 5 дней назад», с двух недель — в неделях, с двух месяцев — в месяцах */
+export function agoText(date: string, on: string) {
+  const days = Math.round((at(on).getTime() - at(date).getTime()) / 86400000)
+  if (days < 1) return 'визит сегодня'
+  const [y, m, d] = date.split('-').map(Number), [Y, M, D] = on.split('-').map(Number)
+  const months = (Y - y) * 12 + M - m - (D < d ? 1 : 0)
+  return `визит ${months >= 2 ? plural(months, 'месяц', 'месяца', 'месяцев') : days >= 14 ? plural(Math.floor(days / 7), 'неделю', 'недели', 'недель') : plural(days, 'день', 'дня', 'дней')} назад`
+}
+/** Текст к открытке; отправляют его вместе с ней, администратор может поправить */
+export function cardText(kind: CardKind, name: string) {
+  const n = name.trim()
+  return `${n ? n + ', здравствуйте' : 'Здравствуйте'}! ${kind === 'correction' ? 'Когда вам удобно прийти?' : 'Как вы? Надеюсь, результат вас по-прежнему радует. Чтобы он сохранялся подольше, советую не делать слишком больших перерывов. Если появятся вопросы, пишите, я всегда на связи 🤍'}`
+}
+
 // ---------- картинки-рекомендации ----------
 export type RecKind = 'botox' | 'lips' | 'bio' | 'lipo'
 export const REC_TITLE: Record<RecKind, string> = {
@@ -45,10 +148,10 @@ export function recKinds(procs: Proc[]): RecKind[] {
   return [...new Set(kinds.filter(Boolean))]
 }
 /** Ссылка на чат по номеру; null — номера нет или он неполный */
-export function chatLink(app: 'wa' | 'tg', phone: string) {
+export function chatLink(app: 'wa' | 'tg', phone: string, text = '') {
   const p = normPhone(phone)
   if (p.length !== 11) return null
-  return app === 'wa' ? 'https://wa.me/' + p : 'https://t.me/+' + p
+  return (app === 'wa' ? 'https://wa.me/' : 'https://t.me/+') + p + (text && '?text=' + encodeURIComponent(text))
 }
 const B62 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
 /** Ссылка на страницу согласия. После # — одно число в 62-ричной записи: процедуры (биты), телефон без 7 (10 цифр),
