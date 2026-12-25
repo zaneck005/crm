@@ -187,11 +187,11 @@ input.sum { font-size: 26px; font-weight: 700; }
 .remind-date { margin-top: 8px; background: var(--fill); border-radius: 8px; padding: 6px 10px; }
 .recall { padding: 12px 14px; border-bottom: 1px solid var(--line); }
 .recall:last-child { border-bottom: 0; }
-.recall-who { display: flex; align-items: center; gap: 12px; cursor: pointer; }
-.recall-who b { font-weight: 600; }
 .recall-do { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
 .recall-do .btn { min-height: 44px; }
-.recall-do .btn.none { background: var(--fill); color: var(--muted); }
+.recall .undo { padding: 6px 0 0; min-height: 36px; font-size: 14px; color: var(--muted); }
+.card-view { aspect-ratio: 1; margin-bottom: 14px; border-radius: 14px; overflow: hidden; background: var(--fill); }
+.card-view img { display: block; width: 100%; }
 .recall .grow .wrote { color: var(--green); }
 
 /* полноэкранные формы */

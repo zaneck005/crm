@@ -79,12 +79,26 @@ export const AddBtn = ({ onClick }: { onClick: () => void }) => (
   <button className="add" onClick={onClick} aria-label="Добавить">+</button>
 )
 
-/** Отправить картинку через меню «Поделиться» (WhatsApp, Telegram, MAX…). Синхронно до share — иначе iOS не разрешит */
-export function shareImage(title: string, dataUrl: string) {
+/** Скопировать картинку и открыть чат по номеру. Копирование — первым делом: iOS разрешает его только сразу по нажатию */
+export async function copyToChat(url: string, png: Blob) {
+  try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]) } catch { return false }
+  window.open(url, '_blank', 'noopener') // если iOS не откроет чат сам, ниже останется кнопка
+  return true
+}
+export const SentNote = ({ sent }: { sent: { app: string; url: string; copied: boolean } }) => sent.copied ? (
+  <div className="warn">
+    <b>Картинка скопирована.</b> В чате {sent.app} нажмите на поле сообщения, выберите «Вставить» и отправьте.
+    <a className="btn" href={sent.url} target="_blank" rel="noreferrer">Открыть чат {sent.app}</a>
+  </div>
+) : <div className="alert">Не получилось скопировать картинку. Нажмите кнопку ещё раз или отправьте картинку через «Поделиться».</div>
+
+/** Отправить картинку через меню «Поделиться» (WhatsApp, Telegram, MAX…); false — меню закрыли, не отправив. Синхронно до share — иначе iOS не разрешит */
+export async function shareImage(title: string, dataUrl: string): Promise<boolean> {
   const bin = atob(dataUrl.split(',')[1])
   const bytes = Uint8Array.from(bin, ch => ch.charCodeAt(0))
   const file = new File([bytes], (title || 'рекомендация') + '.jpg', { type: 'image/jpeg' })
-  if (navigator.canShare?.({ files: [file] })) return navigator.share({ files: [file] }).catch(() => {})
+  if (navigator.canShare?.({ files: [file] })) return navigator.share({ files: [file] }).then(() => true, () => false)
   const a = document.createElement('a') // компьютер: просто скачать
   a.href = dataUrl; a.download = file.name; a.click()
+  return true
 }

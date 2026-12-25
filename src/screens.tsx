@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db, procLabel, procsOf, type Cert, type Client, type Consent, type Visit } from './db'
 import {
   addDays, APP, certInfo, clientHistory, certProblem, fmtDate, fmtDay, fmtPhone, matchClient,
-  addMonths, dayRevenue, iso, removeDay, total, nextCertNumber, normCert, parseBackup, photoOwner, today, type Backup, type CertState,
+  addMonths, dayRevenue, iso, moveRecall, removeDay, total, nextCertNumber, normCert, parseBackup, photoOwner, today, type Backup, type CertState,
 } from './logic'
 import { AppointmentForm, CertForm, ClientForm, ConsentForm, ConsentPaste, MyPhone, saveConsent, ServiceForm, VisitForm } from './forms'
 import { isPhotosFile, Photos, photosFile, restorePhotos } from './photos'
@@ -457,7 +457,7 @@ function BackupSection({ d }: { d: Data }) {
         else if (to !== p.clientId) await db.photos.update(id, { clientId: to })
       }
       await Promise.all([db.clients.clear(), db.services.clear(), db.visits.clear(), db.certs.clear()])
-      await db.clients.bulkAdd(b.clients); await db.services.bulkAdd(b.services)
+      await db.clients.bulkAdd(b.clients.map(moveRecall)); await db.services.bulkAdd(b.services)
       await db.visits.bulkAdd(b.visits); await db.certs.bulkAdd(b.certs)
       if (Array.isArray(b.recs)) { await db.recs.clear(); await db.recs.bulkAdd(b.recs) } // в старых копиях картинок нет — оставляем текущие
     })
@@ -535,7 +535,7 @@ function Help() {
         <p><b>Фото до и после.</b> Хранятся в карточке клиента и никуда не отправляются. В галерею телефона снимки из приложения не попадают, поэтому сохраняйте и вторую копию: «Сохранить копию фото».</p>
         <p><b>Новый телефон.</b> На старом сохраните копию. На новом откройте ссылку в Safari → «Поделиться» → «На экран Домой», запустите с иконки → Ещё → «Восстановить из копии». Если есть копия фото, потом так же выберите и её.</p>
         <p><b>Обновления.</b> Когда выйдет новая версия, сверху появится «Доступна новая версия — Обновить». Данные при обновлении не трогаются.</p>
-        <p><b>Кого пора позвать.</b> Когда позвать снова, вы выбираете в «Новом приёме», поменять это можно в карточке клиента. В нужный день клиент сам появится в списке. «Написать» открывает WhatsApp с готовым текстом, отправляете вы сами. Когда внесёте новый приём, клиент уйдёт из списка.</p>
+        <p><b>Кого пора позвать.</b> Когда позвать снова, вы выбираете в «Новом приёме», поменять это можно в карточке клиента. В нужный день клиент сам появится в списке. Ниже стоят те, кто не был больше полугода. Нажмите на клиента, у нужной процедуры выберите «Напомнить» и отправьте открытку. После этого месяц клиент ждёт в разделе «Уже напомнили». Когда внесёте новый приём, он уйдёт из списка.</p>
         {SHOW_CERTS && <p><b>Сертификаты.</b> Один сертификат — один визит. Запись «Пришла» гасит сертификат, «Отменена» или «Не пришла» — освобождает его снова.</p>}
         <p><b>Забыли PIN?</b> Сбросить его нельзя. Придётся удалить приложение (данные удалятся), установить заново и восстановить из копии.</p>
       </div>
