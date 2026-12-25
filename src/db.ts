@@ -28,7 +28,7 @@ export const ALL_PREPS = Object.values(PROCEDURES).flat()
 export const procsOf = (c: { procedures?: (Proc | string)[] }): Proc[] =>
   (c.procedures ?? []).map(p => (typeof p === 'string' ? { name: p, prep: '' } : p))
 export const procLabel = (p: Proc) => (p.prep ? `${p.name} (${p.prep})` : p.name)
-/** Рекомендация: картинка (JPEG как data-URL — так она попадает в резервную копию) */
+/** Картинка, загруженная вручную. В приложении больше не показывается (рекомендации рисует rec.ts), но хранится и попадает в резервную копию */
 export interface Rec { id: number; title: string; image: string }
 /** Фото клиента (JPEG как data-URL). Пара «до/после» — это снимки с одинаковыми proc и start (дата процедуры);
  *  date — когда снято (ГГГГ-ММ-ДД), at — точное время добавления, по нему порядок и напоминание о копии */

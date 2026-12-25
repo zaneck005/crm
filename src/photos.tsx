@@ -71,6 +71,13 @@ function PhotoButtons({ label, onFiles }: { label: string; onFiles: (f: File[]) 
   )
 }
 
+/** Спросить и удалить. false — передумали */
+async function removePhoto(p: Photo) {
+  if (!window.confirm(`Удалить фото «${KIND[p.kind]}» от ${fmtDate(p.date)} навсегда?`)) return false
+  await db.photos.delete(p.id)
+  return true
+}
+
 // ================= Раздел в карточке клиента =================
 export function Photos({ c }: { c: Client }) {
   const sheet = useSheet()
@@ -93,7 +100,10 @@ function SetCard({ c, s, open }: { c: Client; s: PhotoSet; open: boolean }) {
       {s[kind].length > 0 && (
         <div className="ph-grid">
           {s[kind].map(p => (
-            <button key={p.id} aria-label={`Открыть фото «${KIND[kind]}» от ${fmtDate(p.date)}`} onClick={() => sheet(<PhotoView photo={p} />)}><img src={p.thumb} alt="" /></button>
+            <div className="ph-item" key={p.id}>
+              <button aria-label={`Открыть фото «${KIND[kind]}» от ${fmtDate(p.date)}`} onClick={() => sheet(<PhotoView photo={p} />)}><img src={p.thumb} alt="" /></button>
+              <button className="ph-del" aria-label={`Удалить фото «${KIND[kind]}» от ${fmtDate(p.date)}`} onClick={() => removePhoto(p)}>{Icons.cross}</button>
+            </div>
           ))}
         </div>
       )}
@@ -161,12 +171,12 @@ function PhotoView({ photo }: { photo: Photo }) {
   const other: Kind = p.kind === 'before' ? 'after' : 'before'
   return (
     <SheetFrame title={`${p.proc}: ${KIND[p.kind].toLowerCase()}`} back="Закрыть">
-      <img className="rec-preview" src={p.image} alt={`Фото ${KIND[p.kind].toLowerCase()}`} />
+      <img className="ph-full" src={p.image} alt={`Фото ${KIND[p.kind].toLowerCase()}`} />
       <div className="group top-gap">
         <Field label="Когда снято"><input type="date" value={p.date} onChange={e => { if (e.target.value) db.photos.update(p.id, { date: e.target.value }) }} /></Field>
       </div>
       <button className="btn ghost" onClick={async () => { await db.photos.update(p.id, { kind: other }); close(null) }}>Перенести в «{KIND[other]}»</button>
-      <button className="btn danger" onClick={async () => { if (window.confirm('Удалить это фото навсегда?')) { await db.photos.delete(p.id); close(null) } }}>Удалить фото</button>
+      <button className="btn danger" onClick={async () => { if (await removePhoto(p)) close(null) }}>Удалить фото</button>
     </SheetFrame>
   )
 }
