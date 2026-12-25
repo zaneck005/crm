@@ -25,12 +25,12 @@ export const PAY = { cash: 'Наличные', card: 'Карта', transfer: 'П
 export const CERT = { active: 'Действует', booked: 'Есть запись', used: 'Использован', expired: 'Истёк' } as const
 export const money = (n: number) => (n || 0).toLocaleString('ru-RU') + ' ₽'
 
-export function SheetFrame({ title, onSave, children }: { title: string; onSave?: () => void; children: ReactNode }) {
+export function SheetFrame({ title, onSave, back = 'Отмена', children }: { title: string; onSave?: () => void; back?: string; children: ReactNode }) {
   const close = useSheet()
   return (
     <div className="sheet">
       <div className="sheet-head">
-        <button className="link" onClick={() => close(null)}>Отмена</button>
+        <button className="link" onClick={() => close(null)}>{back}</button>
         <b>{title}</b>
         {onSave ? <button className="link strong" onClick={onSave}>Готово</button> : <span className="spacer" />}
       </div>
@@ -70,6 +70,7 @@ export const Icons = {
   plane: svg(<path d="M21 4L3 11l6 2.5M21 4l-3 16-9-6.5M21 4L9 13.5V19l3-3" />),
   max: svg(<><rect x="3" y="3" width="18" height="18" rx="6" /><path d="M8 16V8l4 5 4-5v8" /></>),
   plus: svg(<path d="M12 5v14M5 12h14" />),
+  camera: svg(<><path d="M4 8h3l2-3h6l2 3h3a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z" /><circle cx="12" cy="13.5" r="3.5" /></>),
   share: svg(<><path d="M12 3v12M8 7l4-4 4 4" /><path d="M6 11H5v10h14V11h-1" /></>),
 }
 

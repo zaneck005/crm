@@ -431,8 +431,11 @@ export function ClientForm({ client }: { client?: Client }) {
     const visits = db.visits.where('clientId').equals(client!.id)
     const n = await visits.count()
     const kept = client!.consents?.some(x => x.text) ? ' Полученные согласия тоже удалятся.' : ''
-    if (!ask(n ? `Удалить клиента и все его записи (${n})?${kept}` : 'Удалить клиента?' + kept)) return
-    await db.transaction('rw', db.clients, db.visits, async () => { await visits.delete(); await db.clients.delete(client!.id) })
+    const photos = db.photos.where('clientId').equals(client!.id)
+    const shots = await photos.count()
+    const lost = kept + (shots ? ` Фото до и после (${shots}) тоже удалятся.` : '')
+    if (!ask(n ? `Удалить клиента и все его записи (${n})?${lost}` : 'Удалить клиента?' + lost)) return
+    await db.transaction('rw', db.clients, db.visits, db.photos, async () => { await visits.delete(); await photos.delete(); await db.clients.delete(client!.id) })
     close(null)
   }
 

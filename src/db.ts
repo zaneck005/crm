@@ -29,6 +29,9 @@ export const procsOf = (c: { procedures?: (Proc | string)[] }): Proc[] =>
 export const procLabel = (p: Proc) => (p.prep ? `${p.name} (${p.prep})` : p.name)
 /** Рекомендация: картинка (JPEG как data-URL — так она попадает в резервную копию) */
 export interface Rec { id: number; title: string; image: string }
+/** Фото клиента (JPEG как data-URL). Пара «до/после» — это снимки с одинаковыми proc и start (дата процедуры);
+ *  date — когда снято (ГГГГ-ММ-ДД), at — точное время добавления, по нему порядок и напоминание о копии */
+export interface Photo { id: string; clientId: number; proc: string; start: string; kind: 'before' | 'after'; date: string; at: string; image: string; thumb: string }
 export interface Service { id: number; name: string; price: number; duration: number }
 export interface Visit {
   id: number; clientId: number; date: string; time: string; service: string; price: number
@@ -46,6 +49,7 @@ export const db = new Dexie('crm') as Dexie & {
   visits: EntityTable<Visit, 'id'>
   certs: EntityTable<Cert, 'id'>
   recs: EntityTable<Rec, 'id'>
+  photos: EntityTable<Photo, 'id'>
 }
 
 // При изменении структуры — добавить db.version(2)..., старые данные Dexie перенесёт сам
@@ -56,3 +60,4 @@ db.version(1).stores({
   certs: '++id, &number',
 })
 db.version(2).stores({ recs: '++id' })
+db.version(3).stores({ photos: 'id, clientId, at' })
