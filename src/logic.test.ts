@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { certInfo, certProblem, chatLink, clientHistory, consentLink, matchConsent, dayRevenue, firstName, flowWords, greeting, recKinds, removeDay, fmtPhone, total, nextCertNumber, normCert, normPhone, parseBackup } from './logic.ts'
-import type { Cert, Client, Visit } from './db'
+import { certInfo, certProblem, chatLink, clientHistory, consentLink, matchConsent, dayRevenue, firstName, flowWords, greeting, recKinds, removeDay, fmtPhone, total, nextCertNumber, normCert, normPhone, parseBackup, photoHeader, photoOwner, photoSets } from './logic.ts'
+import type { Cert, Client, Photo, Visit } from './db'
 
 const cert: Cert = { id: 1, number: '2026-0001', owner: 'Ольга', phone: '79990000000', service: 'Чистка', amount: 3000, issued: '2026-01-01', expires: '2099-12-31', buyer: '', notes: '' }
 const clients = [{ id: 1, name: 'Анна' }] as Client[]
@@ -118,4 +118,23 @@ test('согласие: принимается только полный отв�
   assert.match(err(msg('1111-2222', 'Био')), /другая процедура: Био/)
   assert.match(err(msg('1111-2222', 'Губы', 3)), /не все пункты/)
   assert.match(err(msg('1111-2222'), { ...anna, consents: [{ ...anna.consents![0], got: '2026-12-25', text: 'x' }] }), /уже сохранено/)
+})
+
+test('фото: собираются по процедуре и дате, новые сверху', () => {
+  const p = (id: string, proc: string, start: string, kind: Photo['kind'], at: string) => ({ id, clientId: 1, proc, start, kind, date: start, at, image: '', thumb: '' })
+  const sets = photoSets([
+    p('c', 'Ботокс', '2026-12-10', 'after', '2026-12-24T10:00'), p('b', 'Ботокс', '2026-12-10', 'before', '2026-12-10T10:01'),
+    p('a', 'Ботокс', '2026-12-10', 'before', '2026-12-10T10:00'), p('d', 'Губы', '2026-12-20', 'before', '2026-12-20T10:00'),
+  ])
+  assert.deepEqual(sets.map(s => [s.proc, s.before.map(x => x.id), s.after.map(x => x.id)]), [['Губы', ['d'], []], ['Ботокс', ['a', 'b'], ['c']]])
+})
+
+test('фото из копии не попадают к чужому клиенту', () => {
+  const anna = { id: 1, name: 'Анна', phone: '79990000001' }, olga = { id: 2, name: 'Ольга', phone: '' }
+  const owner = photoOwner([anna, olga], [{ ...anna, name: 'Анна Иванова' }, { id: 2, name: 'Вера', phone: '' }, { ...olga, id: 7 }])
+  assert.equal(owner(1), 1, 'имя поправили, телефон тот же')
+  assert.equal(owner(2), 7, 'под старым номером теперь другой человек')
+  assert.equal(owner(3), undefined)
+  assert.equal(photoOwner([olga], [{ id: 2, name: 'Вера', phone: '' }])(2), undefined)
+  assert.throws(() => photoHeader('{"app":"crm-kosmetolog"}'), /не копия фото/)
 })
