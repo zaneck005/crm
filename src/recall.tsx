@@ -10,7 +10,7 @@ export function RemindSelect({ value, onChange }: { value?: Remind; onChange: (r
   const pick = (v: string) => onChange(v === '?' ? undefined : v === 'date' ? remindDate(today(), '1m') as Remind : v as Remind)
   return (
     <>
-      <select aria-label="Срок напоминания" value={exact ? 'date' : value ?? '?'} onChange={e => pick(e.target.value)}>
+      <select aria-label="Когда позвать снова" value={exact ? 'date' : value ?? '?'} onChange={e => pick(e.target.value)}>
         <option value="?">Не выбрано</option>
         {Object.entries(REMIND).map(([k, [label]]) => <option key={k} value={k}>{label}</option>)}
         <option value="date">Выбрать дату</option>
@@ -72,7 +72,7 @@ export function Recall() {
   )
   return (
     <Page title="Кого пора позвать">
-      {!rows.length && <div className="card"><div className="empty">Сейчас звать никого не нужно. Когда у клиента подойдёт срок, он появится здесь сам.</div></div>}
+      {!rows.length && <div className="card"><div className="empty">Сейчас звать никого не нужно. Когда придёт время, клиент появится здесь сам.</div></div>}
       {section('Коррекция', rows.filter(r => r.kind === 'correction'))}
       {section('Повторная процедура', rows.filter(r => r.kind === 'repeat'))}
       {paused.length > 0 && (
@@ -86,7 +86,7 @@ export function Recall() {
         </Card>
       )}
       {unset.length > 0 && <>
-        <button className="link" aria-expanded={showUnset} onClick={() => setShowUnset(!showUnset)}>Срок не выбран: {unset.length} {showUnset ? '▴' : '▾'}</button>
+        <button className="link" aria-expanded={showUnset} onClick={() => setShowUnset(!showUnset)}>Дата не указана: {unset.length} {showUnset ? '▴' : '▾'}</button>
         {showUnset && <Card>
           {unset.map(x => (
             <div className="item" key={x.id} role="button" tabIndex={0} onClick={() => show(x.id)}>

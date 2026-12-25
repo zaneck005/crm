@@ -99,11 +99,11 @@ export function recallList(clients: Client[], visits: Visit[], on: string) {
 
 const plural = (n: number, one: string, few: string, many: string) =>
   `${n} ${n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many}`
-/** «срок сегодня», «срок был 3 месяца назад» */
+/** «пора сегодня», «пора уже 3 месяца» */
 export function dueText(due: string, on: string) {
   const n = Math.round((at(on).getTime() - at(due).getTime()) / 86400000)
-  if (!n) return 'срок сегодня'
-  return `срок был ${n < 60 ? plural(n, 'день', 'дня', 'дней') : plural(Math.floor(n / 30), 'месяц', 'месяца', 'месяцев')} назад`
+  if (!n) return 'пора сегодня'
+  return `пора уже ${n < 60 ? plural(n, 'день', 'дня', 'дней') : plural(Math.floor(n / 30), 'месяц', 'месяца', 'месяцев')}`
 }
 export function recallText(kind: RecallKind, name: string) {
   const n = firstName(name)
