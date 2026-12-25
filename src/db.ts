@@ -7,7 +7,10 @@ export type Payment = 'cash' | 'card' | 'transfer' | 'cert'
 /** max: ссылка на профиль в MAX (max.ru/u/...) — по номеру MAX чат не открывает */
 /** payments: дата приёма (ГГГГ-ММ-ДД) → сумма за день, ₽ */
 /** procedures: в ранней версии — просто названия строками; читать только через procsOf() */
-export interface Client { id: number; name: string; phone: string; visitDate?: string; max?: string; payments?: Record<string, number>; procedures?: (Proc | string)[]; contra: string; consents?: Consent[] }
+export interface Client { id: number; name: string; phone: string; visitDate?: string; max?: string; payments?: Record<string, number>; procedures?: (Proc | string)[]; contra: string; consents?: Consent[]; recall?: Recall }
+/** «Кого пора позвать». wrote — когда нажали «Написать»; put — когда отложили, until — до какой даты ('' — насовсем).
+ *  Все даты ГГГГ-ММ-ДД. Новый приём отменяет и отметку, и откладывание, кроме «насовсем» */
+export interface Recall { wrote?: string; put?: string; until?: string }
 /** Согласие на процедуру. sent, got — даты отправки ссылки и получения ответа (ГГГГ-ММ-ДД); code связывает ответ с клиентом;
  *  text — полученное согласие целиком, после сохранения не меняется; auto — ответ приходит сам через сервер, code — его адрес */
 export interface Consent { code: string; proc: string; sent: string; got?: string; text?: string; auto?: boolean }
