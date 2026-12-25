@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { certInfo, certProblem, chatLink, clientHistory, consentLink, matchConsent, dayRevenue, firstName, flowWords, greeting, recKinds, lastRemind, setRemind, recallItems, recallList, recallText, dueText, removeDay, fmtPhone, total, nextCertNumber, normCert, normPhone, parseBackup, photoHeader, photoOwner, photoSets } from './logic.ts'
+import { certInfo, certProblem, chatLink, clientHistory, consentLink, matchConsent, dayRevenue, firstName, flowWords, greeting, recKinds, lastRemind, setRemind, recallItems, recallList, recallText, agoText, removeDay, fmtPhone, total, nextCertNumber, normCert, normPhone, parseBackup, photoHeader, photoOwner, photoSets } from './logic.ts'
 import type { Cert, Client, Photo, Proc, Visit } from './db'
 
 const cert: Cert = { id: 1, number: '2026-0001', owner: 'Ольга', phone: '79990000000', service: 'Чистка', amount: 3000, issued: '2026-01-01', expires: '2099-12-31', buyer: '', notes: '' }
@@ -194,9 +194,12 @@ test('кого пора позвать: список, отложенные, се
 })
 
 test('кого пора позвать: тексты', () => {
-  assert.equal(dueText('2026-12-25', '2026-12-25'), 'пора сегодня')
-  assert.equal(dueText('2026-12-04', '2026-12-25'), 'пора уже 21 день')
-  assert.equal(dueText('2026-12-13', '2026-12-25'), 'пора уже 12 дней')
-  assert.equal(dueText('2026-09-20', '2026-12-25'), 'пора уже 3 месяца')
+  assert.equal(agoText('2026-12-25', '2026-12-25'), 'визит сегодня')
+  assert.equal(agoText('2026-12-24', '2026-12-25'), 'визит 1 день назад')
+  assert.equal(agoText('2026-12-12', '2026-12-25'), 'визит 13 дней назад')
+  assert.equal(agoText('2026-12-11', '2026-12-25'), 'визит 2 недели назад')
+  assert.equal(agoText('2026-10-26', '2026-12-25'), 'визит 8 недель назад')
+  assert.equal(agoText('2026-10-25', '2026-12-25'), 'визит 2 месяца назад')
+  assert.equal(agoText('2025-12-26', '2026-12-25'), 'визит 11 месяцев назад')
   assert.equal(recallText('correction', 'Иванова Анна'), 'Анна, здравствуйте! Подошло время коррекции. Когда вам удобно прийти?')
 })

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { db, procsOf, type Client, type Proc, type Recall as Pause, type Remind } from './db'
-import { chatLink, dueText, fmtDate, lastProcs, recallList, recallText, REMIND, remindDate, setRemind, today, type RecallRow } from './logic'
+import { agoText, chatLink, fmtDate, lastProcs, recallList, recallText, REMIND, remindDate, setRemind, today, type RecallRow } from './logic'
 import { Card, ClientCard, Page } from './screens'
 import { Field, SheetFrame, useData, useSheet } from './ui'
 
@@ -108,7 +108,7 @@ function Row({ r, on, onOpen }: { r: RecallRow; on: string; onOpen: () => void }
       <div className="recall-who" role="button" tabIndex={0} onClick={onOpen}>
         <div className="grow">
           <b>{r.c.name}</b>
-          {r.items.map(x => <small key={x.name}>{x.name} {fmtDate(x.last)}, {dueText(x.due, on)}</small>)}
+          {r.items.map(x => <small key={x.name}>{x.name} {fmtDate(x.last)}, {agoText(x.last, on)}</small>)}
           {r.wrote && <small className="wrote">Написали {fmtDate(r.wrote)}</small>}
         </div>
         <span className="chev">›</span>

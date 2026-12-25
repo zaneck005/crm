@@ -99,11 +99,13 @@ export function recallList(clients: Client[], visits: Visit[], on: string) {
 
 const plural = (n: number, one: string, few: string, many: string) =>
   `${n} ${n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many}`
-/** «пора сегодня», «пора уже 3 месяца» */
-export function dueText(due: string, on: string) {
-  const n = Math.round((at(on).getTime() - at(due).getTime()) / 86400000)
-  if (!n) return 'пора сегодня'
-  return `пора уже ${n < 60 ? plural(n, 'день', 'дня', 'дней') : plural(Math.floor(n / 30), 'месяц', 'месяца', 'месяцев')}`
+/** Как давно был приём: «визит 5 дней назад», с двух недель — в неделях, с двух месяцев — в месяцах */
+export function agoText(date: string, on: string) {
+  const days = Math.round((at(on).getTime() - at(date).getTime()) / 86400000)
+  if (days < 1) return 'визит сегодня'
+  const [y, m, d] = date.split('-').map(Number), [Y, M, D] = on.split('-').map(Number)
+  const months = (Y - y) * 12 + M - m - (D < d ? 1 : 0)
+  return `визит ${months >= 2 ? plural(months, 'месяц', 'месяца', 'месяцев') : days >= 14 ? plural(Math.floor(days / 7), 'неделю', 'недели', 'недель') : plural(days, 'день', 'дня', 'дней')} назад`
 }
 export function recallText(kind: RecallKind, name: string) {
   const n = firstName(name)
