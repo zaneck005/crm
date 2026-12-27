@@ -226,10 +226,9 @@ function ProcRows({ procs, onChange, date }: { procs: Proc[]; onChange: (p: Proc
       {procs.map((p, i) => (
         <div className="row pad" key={i}>
           <select value={p.name} onChange={e => setAt(i, { ...p, name: e.target.value, prep: '' })}>
-            {!p.name && <option value="">— процедура —</option>}
             {Object.keys(PROCEDURES).map(x => <option key={x}>{x}</option>)}
           </select>
-          <select value={p.prep} disabled={!p.name} onChange={e => setAt(i, { ...p, prep: e.target.value })}>
+          <select value={p.prep} onChange={e => setAt(i, { ...p, prep: e.target.value })}>
             <option value="">— препарат —</option>
             {p.prep && !PROCEDURES[p.name]?.includes(p.prep) && <option>{p.prep}</option>}
             {(PROCEDURES[p.name] ?? []).map(x => <option key={x}>{x}</option>)}
@@ -496,7 +495,7 @@ export function ConsentPaste({ client, text: initial, error }: { client: Client;
 // ================= Клиент =================
 export function ClientForm({ client, onAdded }: { client?: Client; onAdded?: (id: number) => void }) {
   const close = useSheet()
-  const [c, setC] = useState<Omit<Client, 'id'> & { id?: number }>(() => ({ name: '', visitDate: client ? '' : today(), procedures: client ? [] : [{ name: '', prep: '', date: today() }], contra: '', ...client, phone: client?.phone || '7' }))
+  const [c, setC] = useState<Omit<Client, 'id'> & { id?: number }>(() => ({ name: '', visitDate: '', procedures: [], contra: '', ...client, phone: client?.phone || '7' }))
   const procs = procsOf(c)
   const [err, setErr] = useState('')
   const set = (p: Partial<Client>) => setC(x => ({ ...x, ...p }))
@@ -507,32 +506,15 @@ export function ClientForm({ client, onAdded }: { client?: Client; onAdded?: (id
     set({ visitDate: day, payments })
   }
 
-  const link = useConsentLink(client ? [] : procs.map(p => p.name))
   const busy = useRef(false)
 
-  // у нового клиента дата приёма меняется и у процедур, которым не поставили свою
-  const setDay = (visitDate: string) => {
-    if (client) return set({ visitDate })
-    const { [day]: sum, ...payments } = c.payments ?? {}, next = visitDate || today()
-    set({ visitDate, payments: sum ? { ...payments, [next]: sum } : payments, procedures: procs.map(p => (p.date === day ? { ...p, date: next } : p)) })
-  }
-  function check() {
-    const ok = !!c.name.trim()
-    setErr(ok ? '' : 'Введите имя')
-    if (!ok) scrollTop()
-    return ok
-  }
-  async function save(consent?: Consent) {
-    if (busy.current || !check()) return
+  async function save() {
+    if (busy.current) return
+    if (!c.name.trim()) return setErr('Введите имя')
     busy.current = true
-    const procedures = procs.filter(p => p.name)
-    const empty = !client && !procedures.length && !total(Object.values(c.payments ?? {})) // завели только контакт, приёма ещё не было
-    const id = await db.clients.put({
-      ...c, name: c.name.trim(), phone: c.phone === '7' ? '' : c.phone, procedures, ...(empty && { visitDate: '' }),
-      ...(consent && { consents: [{ ...consent, day }] }),
-    } as Client)
+    const id = await db.clients.put({ ...c, name: c.name.trim(), phone: c.phone === '7' ? '' : c.phone } as Client)
     close(null)
-    if (!client) onAdded?.(id as number)
+    if (!client) onAdded?.(id as number) // сразу в карточку: процедуру и согласие добавляют там, в «Новом приёме»
   }
   async function del() {
     const visits = db.visits.where('clientId').equals(client!.id)
@@ -549,27 +531,26 @@ export function ClientForm({ client, onAdded }: { client?: Client; onAdded?: (id
   }
 
   return (
-    <SheetFrame title={client ? 'Клиент' : 'Новый клиент'} onSave={() => save()}>
+    <SheetFrame title={client ? 'Клиент' : 'Новый клиент'} onSave={save}>
       {err && <div className="alert">{err}</div>}
       <div className="group">
         <Field label="Имя и фамилия"><input value={c.name} onChange={e => set({ name: e.target.value })} /></Field>
         <Field label="Телефон"><PhoneInput value={c.phone} onChange={phone => set({ phone })} /></Field>
         <Field label="Ссылка на профиль в MAX (если есть)"><input type="url" placeholder="https://max.ru/u/..." value={c.max ?? ''} onChange={e => set({ max: e.target.value.trim() })} /></Field>
-        <div className="row2">
-          <Field label="Дата приёма"><input type="date" value={c.visitDate ?? ''} onChange={e => setDay(e.target.value)} /></Field>
+        {client && <div className="row2">
+          <Field label="Дата приёма"><input type="date" value={c.visitDate ?? ''} onChange={e => set({ visitDate: e.target.value })} /></Field>
           <Field label="Сумма за этот день, ₽"><input type="number" inputMode="numeric" value={c.payments?.[day] || ''} onChange={e => setPay(e.target.value)} /></Field>
-        </div>
+        </div>}
       </div>
-      <div className="group">
+      {client && <div className="group">
         <span className="label pad">Процедуры</span>
         <ProcRows procs={procs} onChange={procedures => set({ procedures })} date={c.visitDate || today()} />
-      </div>
+      </div>}
       <div className="group">
         <Field label="Противопоказания и аллергии"><textarea className="red" rows={3} value={c.contra} onChange={e => set({ contra: e.target.value })} /></Field>
       </div>
-      <div className="group"><div className="kv"><span>Итого за всё время</span><b>{money(total(Object.values(c.payments ?? {})))}</b></div></div>
-      {link.proc && <ConsentSend link={link} phone={c.phone} check={check} onSend={save} wa="Сохранить и отправить согласие" other="Сохранить и отправить другим способом" />}
-      {!client && <button className={'btn' + (link.proc ? ' ghost' : '')} onClick={() => save()}>{link.proc ? 'Сохранить без согласия' : 'Сохранить'}</button>}
+      {client && <div className="group"><div className="kv"><span>Итого за всё время</span><b>{money(total(Object.values(c.payments ?? {})))}</b></div></div>}
+      {!client && <button className="btn" onClick={save}>Сохранить</button>}
       {client && <button className="btn danger" onClick={del}>Удалить клиента</button>}
     </SheetFrame>
   )
