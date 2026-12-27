@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type ChangeEvent, type ReactNode } f
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, procLabel, procsOf, type Cert, type Client, type Consent, type Proc, type Visit } from './db'
 import {
-  addDays, APP, certInfo, clientHistory, consentState, recKinds, certProblem, fmtDate, fmtDay, fmtLong, fmtPhone, matchClient, noSum, visitsLabel,
+  addDays, APP, certInfo, clientHistory, consentGap, consentState, recKinds, certProblem, fmtDate, fmtDay, fmtLong, fmtPhone, matchClient, noSum, visitsLabel,
   addMonths, dayRevenue, iso, total, nextCertNumber, normCert, parseBackup, photoOwner, today, type Backup, type CertState,
 } from './logic'
 import { AppointmentForm, CertForm, ClientForm, ConsentForm, ConsentPaste, askDelete, MyPhone, RecSend, RecSheet, saveConsent, ServiceForm, VisitEdit, VisitForm } from './forms'
@@ -169,15 +169,19 @@ function DaySheet({ date, rows }: { date: string; rows: { c: Client; sum: number
 
 // ================= Клиенты =================
 const lastVisitOf = (c: Client) => clientHistory(procsOf(c), [], c.payments).find(x => x.date)
-const CONSENT = { signed: 'Согласие подписано', sent: 'Согласие отправлено, ждём ответа', none: 'Нет согласия' } as const
+const CONSENT = { signed: 'Согласие подписано', skip: '', sent: 'Согласие отправлено, ждём ответа', none: 'Нет согласия' } as const
 
 /** Телефон в строке виден только при поиске: по нему ищут и отличают тёзок */
 function ClientRow({ c, photos, showPhone, onOpen }: { c: Client; photos: boolean; showPhone: boolean; onOpen: () => void }) {
   const history = clientHistory(procsOf(c), [], c.payments) // приёмы без даты — в конце, одной группой
   const last = history[0]
-  const consent = consentState(c.consents, last?.date ? last : undefined)
+  const state = consentState(c.consents, last?.date ? last : undefined)
+  const consent = state === 'skip' ? undefined : state // согласие не нужно — отметки нет
+  // часть согласий на этот приём подписана — уточняем, на какую процедуру не хватает
+  const gap = consent === 'none' ? consentGap(c.consents, last) : undefined
+  const which = gap && (gap.other.length || gap.missing.length < new Set(last.procs.map(p => p.name)).size) ? ': ' + gap.missing.join(', ') : ''
   // что нужно сделать — одним блоком внизу строки
-  const todo = [consent && consent !== 'signed' && CONSENT[consent], last?.date && noSum(last.procs, last.sum) && 'Не указана сумма'].filter(Boolean).join(' · ')
+  const todo = [consent && consent !== 'signed' && CONSENT[consent] + which, last?.date && noSum(last.procs, last.sum) && 'Не указана сумма'].filter(Boolean).join(' · ')
   return (
     <div className="item" role="button" tabIndex={0} onClick={onOpen}>
       <div className="grow">
@@ -302,12 +306,22 @@ function Consents({ c, last }: { c: Client; last?: { date: string; procs: Proc[]
     // список берём свежий: пока шёл запрос, мог прийти другой ответ
     await db.clients.where('id').equals(c.id).modify(y => { y.consents = (y.consents ?? []).filter(z => z.code !== x.code) })
   }
+  const gap = need ? consentGap(list, last!) : undefined
+  const skip = () => db.clients.where('id').equals(c.id).modify(y => {
+    y.consents = [...(y.consents ?? []), { code: 'skip-' + Date.now(), proc: names.join(', '), sent: today(), day: last!.date, skip: true }]
+  })
+  const unskip = (x: Consent) => db.clients.where('id').equals(c.id).modify(y => { y.consents = (y.consents ?? []).filter(z => z.code !== x.code) })
   return (
     <section>
       <h2>Согласие на процедуру</h2>
       {list.length > 0 && (
         <div className="card">
-          {[...list].reverse().map(x => (
+          {[...list].reverse().map(x => x.skip ? (
+            <div className="consent" key={x.code}>
+              <b>{x.proc}</b>
+              <div className="between"><span className="muted">Приём {fmtDate(x.day!)}: согласие не нужно</span><button className="link" onClick={() => unskip(x)}>Вернуть</button></div>
+            </div>
+          ) : (
             <div className="consent" key={x.code}>
               <b>{x.proc}</b>
               <div><span className={'badge' + (x.text ? ' came' : '')}>{x.text ? 'Согласие получено ' + fmtDate(x.got!) : `Отправлено ${fmtDate(x.sent)}, ждём ответа`}</span></div>
@@ -320,7 +334,17 @@ function Consents({ c, last }: { c: Client; last?: { date: string; procs: Proc[]
           ))}
         </div>
       )}
-      {need && <button className="btn ghost" onClick={() => sheet(<ConsentForm client={c} preset={names} day={last!.date} />)}>Отправить согласие</button>}
+      {gap && <>
+        {gap.other.length > 0
+          ? <div className="warn">
+              <b>Согласие и приём не совпадают</b><br />Подписано: {gap.other.join(', ')}<br />В приёме {fmtDate(last!.date)}: {[...new Set(names)].join(', ')}<br />
+              Если в приёме ошибка, исправьте процедуру. Если всё верно, отправьте новое согласие.
+              <button className="btn ghost" onClick={() => sheet(<VisitEdit client={c} date={last!.date} />)}>Исправить приём</button>
+            </div>
+          : <p className="muted hint top-gap">Нет подписанного согласия на приём {fmtDate(last!.date)}: {gap.missing.join(', ')}.</p>}
+        <button className="btn ghost" onClick={() => sheet(<ConsentForm client={c} preset={names} day={last!.date} />)}>Отправить согласие</button>
+        <button className="link pad" onClick={skip}>Согласие не нужно или есть на бумаге</button>
+      </>}
       {!need && !list.length && <p className="muted hint top-gap">Отправляется вместе с приёмом: нажмите «Новый приём».</p>}
     </section>
   )

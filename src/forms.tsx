@@ -451,7 +451,7 @@ export async function askDelete(client: Client, day: string, onError: (e: string
   if (procs.length > 1) return <DeletePick client={client} day={day} />
   const what = [...procs.map(procLabel), sum > 0 && money(sum)].filter(Boolean).join(', ')
   if (!ask(`Удалить приём ${day ? 'за ' + fmtDate(day) : 'без даты'}?\n${what}`
-    + (pendingOf(client, day).length ? '\n\nНеподписанное согласие тоже уберётся, ссылка у клиента перестанет открываться.' : ''))) return false
+    + (pendingOf(client, day).some(x => !x.skip) ? '\n\nНеподписанное согласие тоже уберётся, ссылка у клиента перестанет открываться.' : ''))) return false
   return deleteProcs(client, day, [], 0, onError)
 }
 
@@ -537,7 +537,7 @@ export function VisitEdit({ client, date: day }: { client: Client; date: string 
     if (!procs.length && !(date && +sum > 0)) return fail('Добавьте процедуру или сумму. Чтобы убрать приём, нажмите «Удалить приём».')
     busy.current = true
     const before = procLine(was.map(p => p.name)), after = procLine(procs.map(p => p.name))
-    const mine = (x: Consent) => x.proc === before && (x.day ?? x.sent) === day
+    const mine = (x: Consent) => !x.skip && x.proc === before && (x.day ?? x.sent) === day
     let sent = before !== after && after ? (client.consents ?? []).filter(mine).pop() : undefined
     let fixed = false
     const server = getServer()
@@ -547,6 +547,8 @@ export function VisitEdit({ client, date: day }: { client: Client; date: string 
         if (!(await fetchSigned(server, [sent.code]))[sent.code]) { await createLink(server, sent.code, after); fixed = true }
       } catch (e) { return fail('Приём не изменён. ' + (e as Error).message) }
     }
+    // процедур не осталось, только сумма: неподписанное согласие больше не нужно, иначе оно так и ждало бы ответа
+    if (!after && pendingOf(client, day).length && !(await deleteProcs(client, day, [], 0, e => fail(e.replace('не удалён', 'не изменён'))))) return
     await db.clients.where('id').equals(client.id).modify(c => {
       Object.assign(c, editDay(procsOf(c), c.payments, day, { date, procs, sum: +sum }))
       for (const x of c.consents ?? []) {

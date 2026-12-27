@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { certInfo, certProblem, chatLink, clientHistory, consentLink, matchConsent, dayRevenue, recKinds, editDay, consentState, hasConsent, matchClient, fmtLong, visitsLabel, noSum, missing, samePhone, removeDay, fmtPhone, total, nextCertNumber, normCert, normPhone, parseBackup, photoHeader, photoOwner, photoSets } from './logic.ts'
+import { certInfo, certProblem, chatLink, clientHistory, consentLink, matchConsent, dayRevenue, recKinds, editDay, consentGap, consentState, hasConsent, matchClient, fmtLong, visitsLabel, noSum, missing, samePhone, removeDay, fmtPhone, total, nextCertNumber, normCert, normPhone, parseBackup, photoHeader, photoOwner, photoSets } from './logic.ts'
 import type { Cert, Client, Photo, Visit } from './db'
 
 const cert: Cert = { id: 1, number: '2026-0001', owner: 'Ольга', phone: '79990000000', service: 'Чистка', amount: 3000, issued: '2026-01-01', expires: '2099-12-31', buyer: '', notes: '' }
@@ -167,9 +167,23 @@ test('отметка согласия в списке клиентов — по 
   assert.equal(consentState(undefined, last), 'none')
   assert.equal(consentState([sent], last), 'sent')
   assert.equal(consentState([sent, signed], last), 'signed')
+  const skip = { ...sent, code: 'skip-1', skip: true }
+  assert.equal(consentState([sent, skip], last), 'skip') // администратор отметил, что согласие не нужно
+  assert.equal(consentState([skip, signed], last), 'signed')
+  assert.equal(consentState([skip], { ...last, date: '2026-12-27' }), 'none') // на новый приём решение не переносится
+  assert.equal(consentState([skip], { ...last, procs: [{ name: 'Ботокс', prep: '' }] }), 'none') // процедуру поменяли
   assert.equal(consentState([{ ...signed, proc: 'Губы' }], last), 'none') // на вторую процедуру согласия нет
   assert.equal(consentState([{ ...signed, proc: 'Губы' }, { ...sent, proc: 'Био' }], last), 'sent')
   assert.equal(consentState([{ ...signed, day: '2026-06-01', sent: '2026-06-01' }], last), 'none') // подписано за прошлый приём
+})
+
+test('подписано на одну процедуру, а в приёме другая', () => {
+  const x = { code: '1', proc: 'Коррекция ботокс', sent: '2026-12-27', day: '2026-12-27', text: 'да' }
+  const last = (...n: string[]) => ({ date: '2026-12-27', procs: n.map(name => ({ name, prep: '' })) })
+  assert.deepEqual(consentGap([x], last('Ботокс')), { missing: ['Ботокс'], other: ['Коррекция ботокс'] })
+  assert.deepEqual(consentGap([x], last('Коррекция ботокс', 'Губы')), { missing: ['Губы'], other: [] })
+  assert.deepEqual(consentGap([{ ...x, day: '2026-12-20', sent: '2026-12-20' }], last('Ботокс')), { missing: ['Ботокс'], other: [] }) // согласие с другого приёма
+  assert.equal(consentState([x], last('Коррекция ботокс')), 'signed') // процедуру в приёме исправили
 })
 
 test('строка клиента: когда был, сколько визитов, указана ли сумма', () => {

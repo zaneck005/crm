@@ -62,11 +62,19 @@ export const hasConsent = (list: Consent[], date: string, names: string[]) => co
 const covers = (list: Consent[], date: string, names: string[]) =>
   names.every(n => list.some(x => x.proc.split(', ').includes(n) && (x.day ? x.day === date : x.sent >= addDays(date, -30))))
 
-/** Согласие на последний приём: signed — подписано, sent — отправлено и ждём ответа, none — нет; undefined — процедур в приёме нет, спрашивать не о чем */
-export function consentState(list: Consent[] = [], last?: { date: string; procs: Proc[] }): 'signed' | 'sent' | 'none' | undefined {
+/** Согласие на последний приём: signed — подписано, skip — администратор отметил, что не нужно, sent — отправлено и ждём ответа, none — нет; undefined — процедур в приёме нет, спрашивать не о чем */
+export function consentState(list: Consent[] = [], last?: { date: string; procs: Proc[] }): 'signed' | 'skip' | 'sent' | 'none' | undefined {
   if (!last?.procs.length) return undefined
   const names = last.procs.map(p => p.name)
-  return hasConsent(list, last.date, names) ? 'signed' : covers(list, last.date, names) ? 'sent' : 'none'
+  if (hasConsent(list, last.date, names)) return 'signed'
+  if (covers(list.filter(x => x.text || x.skip), last.date, names)) return 'skip'
+  return covers(list, last.date, names) ? 'sent' : 'none'
+}
+/** Почему отметка красная: missing — процедуры приёма без согласия; other — подписанное в день приёма на то, чего в приёме нет (процедуру поменяли или убрали) */
+export function consentGap(list: Consent[] = [], last: { date: string; procs: Proc[] }) {
+  const names = [...new Set(last.procs.map(p => p.name))], done = list.filter(x => x.text || x.skip)
+  const signed = list.filter(x => x.text && (x.day ?? x.sent) === last.date).flatMap(x => x.proc.split(', '))
+  return { missing: names.filter(n => !covers(done, last.date, [n])), other: [...new Set(signed)].filter(n => !names.includes(n)) }
 }
 
 // ---------- картинки-рекомендации ----------
