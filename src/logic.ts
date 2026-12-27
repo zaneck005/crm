@@ -25,8 +25,18 @@ export function clientHistory(procs: Proc[], visits: Visit[], payments: Record<s
 export function removeDay(procs: Proc[], payments: Record<string, number> = {}, date: string) {
   const { [date]: _, ...rest } = payments
   const left = procs.filter(p => (p.date ?? '') !== date)
-  const visitDate = [...left.map(p => p.date ?? ''), ...Object.keys(rest)].filter(Boolean).sort().pop() ?? ''
-  return { procedures: left, payments: rest, visitDate }
+  return { procedures: left, payments: rest, visitDate: lastDay(left, rest) }
+}
+const lastDay = (procs: Proc[], payments: Record<string, number>) =>
+  [...procs.map(p => p.date ?? ''), ...Object.keys(payments)].filter(Boolean).sort().pop() ?? ''
+
+/** Исправить приём за день date: новые процедуры, дата и сумма. Если на новую дату приём уже есть, они объединяются */
+export function editDay(procs: Proc[], payments: Record<string, number> = {}, date: string, to: { date: string; procs: Proc[]; sum: number }) {
+  const r = removeDay(procs, payments, date)
+  const procedures = [...r.procedures, ...to.procs.map(p => ({ ...p, date: to.date }))]
+  const sums = { ...r.payments }
+  if (to.date && to.sum > 0) sums[to.date] = (sums[to.date] ?? 0) + to.sum
+  return { procedures, payments: sums, visitDate: lastDay(procedures, sums) }
 }
 
 // ---------- картинки-рекомендации ----------

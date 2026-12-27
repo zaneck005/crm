@@ -5,7 +5,7 @@ import {
   addDays, APP, certInfo, clientHistory, certProblem, fmtDate, fmtDay, fmtPhone, matchClient,
   addMonths, dayRevenue, iso, removeDay, total, nextCertNumber, normCert, parseBackup, photoOwner, today, type Backup, type CertState,
 } from './logic'
-import { AppointmentForm, CertForm, ClientForm, ConsentForm, ConsentPaste, MyPhone, saveConsent, ServiceForm, VisitForm } from './forms'
+import { AppointmentForm, CertForm, ClientForm, ConsentForm, ConsentPaste, MyPhone, saveConsent, ServiceForm, VisitEdit, VisitForm } from './forms'
 import { isPhotosFile, Photos, photosFile, restorePhotos } from './photos'
 import { connect, deleteLinks, getServer, serverName, setServer } from './server'
 import { AddBtn, CERT, Field, Icons, money, Search, Seg, SheetFrame, STATUS, useData, useSheet, type Data } from './ui'
@@ -166,7 +166,7 @@ export function Clients() {
 
   const list = q.trim() ? d.clients.filter(x => matchClient(x, q)) : d.clients
   return (
-    <Page title="Клиенты" action={<AddBtn onClick={() => sheet(<ClientForm />)} />}>
+    <Page title="Клиенты" action={<AddBtn onClick={() => sheet(<ClientForm onAdded={id => { setQ(''); setOpen(id); scrollTo(0, 0) }} />)} />}>
       <Search value={q} onChange={setQ} placeholder="Имя или телефон" />
       <Card empty={d.clients.length ? 'Никого не нашлось' : 'Клиентов пока нет — нажмите +'}>
         {list.map(x => (
@@ -211,6 +211,7 @@ function ClientCard({ c, d, onBack }: { c: Client; d: Data; onBack: () => void }
           <Card title={'Последний приём · ' + fmtDate(lastVisit.date)}>
             {lastVisit.procs.map((p, i) => <div className="kv" key={i}><span>{p.name}</span><span>{p.prep || '—'}</span></div>)}
             {lastVisit.sum > 0 && <div className="kv"><span>Стоимость</span><b>{money(lastVisit.sum)}</b></div>}
+            <div className="pad"><button className="link" onClick={() => sheet(<VisitEdit client={c} date={lastVisit.date} />)}>Изменить приём</button></div>
           </Card>
         )}
         <div className="card top-gap">
@@ -273,6 +274,7 @@ const ConsentText = ({ c, x }: { c: Client; x: Consent }) => (
 )
 
 function HistorySheet({ c: initial, visits: initialVisits }: { c: Client; visits: Visit[] }) {
+  const sheet = useSheet()
   const d = useData() // свежие данные: после удаления список сразу обновится
   const c = d.cmap.get(initial.id) ?? initial
   const visits = d.clients.length ? d.visits.filter(v => v.clientId === c.id) : initialVisits
@@ -289,7 +291,10 @@ function HistorySheet({ c: initial, visits: initialVisits }: { c: Client; visits
           {x.procs.map((p, i) => <div className="kv" key={'p' + i}><span>{p.name}</span><span>{p.prep || '—'}</span></div>)}
           {x.visits.map(v => <div className="kv" key={v.id}><span>{v.service || 'Запись'} · {STATUS[v.status]}</span><span>{v.preps.join(', ') || '—'}</span></div>)}
           {x.sum > 0 && <div className="kv"><span>Стоимость за день</span><b>{money(x.sum)}</b></div>}
-          {(x.procs.length > 0 || x.sum > 0) && <button className="link danger pad" onClick={() => del(x.date)}>Удалить этот приём</button>}
+          {(x.procs.length > 0 || x.sum > 0) && <div className="between pad">
+            <button className="link" onClick={() => sheet(<VisitEdit client={c} date={x.date} />)}>Изменить приём</button>
+            <button className="link danger" onClick={() => del(x.date)}>Удалить этот приём</button>
+          </div>}
         </Card>
       ))}
     </SheetFrame>

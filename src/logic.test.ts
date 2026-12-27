@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { certInfo, certProblem, chatLink, clientHistory, consentLink, matchConsent, dayRevenue, firstName, flowWords, greeting, recKinds, removeDay, fmtPhone, total, nextCertNumber, normCert, normPhone, parseBackup, photoHeader, photoOwner, photoSets } from './logic.ts'
+import { certInfo, certProblem, chatLink, clientHistory, consentLink, matchConsent, dayRevenue, firstName, flowWords, greeting, recKinds, editDay, removeDay, fmtPhone, total, nextCertNumber, normCert, normPhone, parseBackup, photoHeader, photoOwner, photoSets } from './logic.ts'
 import type { Cert, Client, Photo, Visit } from './db'
 
 const cert: Cert = { id: 1, number: '2026-0001', owner: 'Ольга', phone: '79990000000', service: 'Чистка', amount: 3000, issued: '2026-01-01', expires: '2099-12-31', buyer: '', notes: '' }
@@ -144,4 +144,18 @@ test('фото из копии не попадают к чужому клиен�
   assert.equal(owner(3), undefined)
   assert.equal(photoOwner([olga], [{ id: 2, name: 'Вера', phone: '' }])(2), undefined)
   assert.throws(() => photoHeader('{"app":"crm-kosmetolog"}'), /не копия фото/)
+})
+
+test('исправление приёма', () => {
+  const procs = [{ name: 'Губы', prep: 'Стилаж', date: '2026-01-05' }, { name: 'Ботокс', prep: 'RF', date: '2026-02-01' }]
+  const pay = { '2026-01-05': 3000, '2026-02-01': 5000 }
+  const a = editDay(procs, pay, '2026-02-01', { date: '2026-02-01', procs: [{ name: 'Био', prep: '' }], sum: 0 })
+  assert.deepEqual(a.procedures, [procs[0], { name: 'Био', prep: '', date: '2026-02-01' }])
+  assert.deepEqual(a.payments, { '2026-01-05': 3000 })
+  assert.equal(a.visitDate, '2026-02-01')
+  // перенос на день, где приём уже есть
+  const b = editDay(procs, pay, '2026-02-01', { date: '2026-01-05', procs: [procs[1]], sum: 5000 })
+  assert.deepEqual(b.payments, { '2026-01-05': 8000 })
+  assert.deepEqual(b.procedures.map(p => p.date), ['2026-01-05', '2026-01-05'])
+  assert.equal(b.visitDate, '2026-01-05')
 })
