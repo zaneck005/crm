@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ALL_PREPS, db, PROCEDURES, procsOf, type Proc, type Cert, type Client, type Consent, type Payment, type Service, type Status, type Visit } from './db'
+import { ALL_PREPS, db, PROCEDURES, procLabel, procsOf, type Proc, type Cert, type Client, type Consent, type Payment, type Service, type Status, type Visit } from './db'
 import { addMonths, certInfo, chatLink, consentLink, consentText, matchConsent, missing, certProblem, editDay, firstName, fmtDate, fmtPhone, matchClient, normCert, REC_TITLE, recKinds, removeDay, samePhone, today, type RecKind } from './logic'
 import { createLink, deleteLinks, fetchSigned, getServer, randomId } from './server'
 import { drawRec, type RecImage } from './rec'
@@ -443,29 +443,87 @@ export function ConsentForm({ client, preset = [], day, note }: { client: Client
 }
 
 // ================= Изменить приём =================
-/** Удалить приём за день вместе с неподписанным согласием на него. Возвращает false, если передумали или нет связи */
-export async function deleteVisit(client: Client, day: string, onError: (e: string) => void): Promise<boolean> {
-  const pending = day ? (client.consents ?? []).filter(x => !x.text && (x.day ?? x.sent) === day) : []
-  if (!ask(`Удалить приём ${day ? 'за ' + fmtDate(day) : 'без даты'}? Процедуры и сумма за этот день будут удалены.`
-    + (pending.length ? ' Неподписанное согласие тоже уберётся, ссылка у клиента перестанет открываться.' : ''))) return false
-  const server = getServer(), ids = pending.filter(x => x.auto).map(x => x.code)
+const dayProcs = (c: Client, day: string) => procsOf(c).filter(p => (p.date ?? '') === day)
+
+/** Удалить приём. Если в этот день несколько процедур, сначала спрашиваем, какие из них: настоящий приём не должен пропасть вместе с лишним.
+ *  Возвращает окно с выбором, true — удалено, false — передумали или нет связи */
+export async function askDelete(client: Client, day: string, onError: (e: string) => void): Promise<ReactNode | boolean> {
+  const procs = dayProcs(client, day), sum = client.payments?.[day] ?? 0
+  if (procs.length > 1) return <DeletePick client={client} day={day} />
+  const what = [...procs.map(procLabel), sum > 0 && money(sum)].filter(Boolean).join(', ')
+  if (!ask(`Удалить приём ${day ? 'за ' + fmtDate(day) : 'без даты'}?\n${what}`
+    + (pendingOf(client, day).length ? '\n\nНеподписанное согласие тоже уберётся, ссылка у клиента перестанет открываться.' : ''))) return false
+  return deleteProcs(client, day, [], 0, onError)
+}
+
+const pendingOf = (c: Client, day: string) => (day ? (c.consents ?? []).filter(x => !x.text && (x.day ?? x.sent) === day) : [])
+
+/** Оставить за день только процедуры keep и сумму sum. Неподписанные согласия на удалённое убираются, а общие — исправляются в той же ссылке */
+async function deleteProcs(client: Client, day: string, keep: Proc[], sum: number, onError: (e: string) => void): Promise<boolean> {
+  const names = keep.map(p => p.name)
+  // согласие → какие процедуры в нём останутся ('' — убрать совсем)
+  const next = new Map(pendingOf(client, day).map(x => [x.code, procLine(x.proc.split(', ').filter(n => names.includes(n)))]))
+  const server = getServer(), ids = pendingOf(client, day).filter(x => x.auto && next.get(x.code) !== x.proc).map(x => x.code)
   let signed: Awaited<ReturnType<typeof fetchSigned>> = {}
   if (server && ids.length) try {
     signed = await fetchSigned(server, ids) // клиент мог подписать только что — такое согласие сохраняем
-    const drop = ids.filter(id => !signed[id])
+    const open = ids.filter(id => !signed[id]), drop = open.filter(id => !next.get(id))
+    for (const id of open) if (next.get(id)) await createLink(server, id, next.get(id)!)
     if (drop.length) await deleteLinks(server, drop)
   } catch (e) { onError('Приём не удалён. ' + (e as Error).message); return false }
   await db.clients.where('id').equals(client.id).modify(c => {
-    Object.assign(c, removeDay(procsOf(c), c.payments, day))
-    for (const x of c.consents ?? []) if (!x.text && signed[x.code]) Object.assign(x, { got: signed[x.code].date, text: signed[x.code].text })
-    if (c.consents) c.consents = c.consents.filter(x => x.text || !pending.some(y => y.code === x.code))
+    Object.assign(c, keep.length ? editDay(procsOf(c), c.payments, day, { date: day, procs: keep, sum }) : removeDay(procsOf(c), c.payments, day))
+    for (const x of c.consents ?? []) {
+      if (!x.text && signed[x.code]) Object.assign(x, { got: signed[x.code].date, text: signed[x.code].text })
+      else if (!x.text && x.auto && next.get(x.code)) x.proc = next.get(x.code)!
+    }
+    if (c.consents) c.consents = c.consents.filter(x => x.text || next.get(x.code) !== '')
   })
   return true
 }
 
+function DeletePick({ client, day }: { client: Client; day: string }) {
+  const close = useSheet()
+  const procs = dayProcs(client, day), was = client.payments?.[day] ?? 0
+  const [off, setOff] = useState<number[]>([])
+  const [sum, setSum] = useState(String(was || ''))
+  const [err, setErr] = useState('')
+  const busy = useRef(false)
+  const all = off.length === procs.length
+  async function del() {
+    if (busy.current) return
+    busy.current = true
+    if (await deleteProcs(client, day, procs.filter((_, i) => !off.includes(i)), +sum, e => { setErr(e); scrollTop() })) close(null)
+    else busy.current = false
+  }
+  return (
+    <SheetFrame title="Что удалить?">
+      {err && <div className="alert">{err}</div>}
+      <div className="who"><b>{client.name}</b><small>{day ? 'Приём ' + fmtDate(day) : 'Приём без даты'}, процедур: {procs.length}</small></div>
+      <div className="group">
+        <span className="label pad">Отметьте только лишнее</span>
+        {procs.map((p, i) => (
+          <label className="item" key={i}>
+            <input type="checkbox" checked={off.includes(i)} onChange={() => setOff(off.includes(i) ? off.filter(x => x !== i) : [...off, i])} />
+            <div className="grow"><b>{p.name}</b><small>{p.prep || 'без препарата'}</small></div>
+          </label>
+        ))}
+      </div>
+      {day && off.length > 0 && !all && (
+        <div className="group">
+          <Field label="Стоимость за день после удаления, ₽"><input className="sum" type="number" inputMode="numeric" placeholder="0" value={sum} onChange={e => setSum(e.target.value)} /></Field>
+          {was > 0 && <div className="note muted">Сейчас за этот день записано {money(was)}. Если в эту сумму вошло лишнее, исправьте её.</div>}
+        </div>
+      )}
+      {all && <div className="warn"><b>Удалится весь день:</b> все процедуры{was > 0 && ` и сумма ${money(was)}`}.</div>}
+      <button className="btn danger" disabled={!off.length} onClick={del}>{all ? 'Удалить весь день' : 'Удалить отмеченное'}</button>
+    </SheetFrame>
+  )
+}
+
 export function VisitEdit({ client, date: day }: { client: Client; date: string }) {
   const close = useSheet()
-  const was = procsOf(client).filter(p => (p.date ?? '') === day)
+  const was = dayProcs(client, day)
   const [date, setDate] = useState(day)
   const [procs, setProcs] = useState<Proc[]>(was)
   const [sum, setSum] = useState(String(client.payments?.[day] || ''))
@@ -504,7 +562,8 @@ export function VisitEdit({ client, date: day }: { client: Client; date: string 
   async function del() {
     if (busy.current) return
     busy.current = true
-    if (await deleteVisit(client, day, fail)) close(null); else busy.current = false
+    const r = await askDelete(client, day, fail)
+    if (r) close(r === true ? null : r); else busy.current = false
   }
 
   return (

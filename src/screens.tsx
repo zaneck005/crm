@@ -5,7 +5,7 @@ import {
   addDays, APP, certInfo, clientHistory, hasConsent, recKinds, certProblem, fmtDate, fmtDay, fmtPhone, matchClient,
   addMonths, dayRevenue, iso, total, nextCertNumber, normCert, parseBackup, photoOwner, today, type Backup, type CertState,
 } from './logic'
-import { AppointmentForm, CertForm, ClientForm, ConsentForm, ConsentPaste, deleteVisit, MyPhone, RecSend, RecSheet, saveConsent, ServiceForm, VisitEdit, VisitForm } from './forms'
+import { AppointmentForm, CertForm, ClientForm, ConsentForm, ConsentPaste, askDelete, MyPhone, RecSend, RecSheet, saveConsent, ServiceForm, VisitEdit, VisitForm } from './forms'
 import { isPhotosFile, Photos, photosFile, restorePhotos } from './photos'
 import { connect, deleteLinks, getServer, serverName, setServer } from './server'
 import { AddBtn, CERT, Field, Icons, money, Search, Seg, SheetFrame, STATUS, useData, useNav, useSheet, type Data } from './ui'
@@ -308,7 +308,10 @@ function HistorySheet({ c: initial, visits: initialVisits }: { c: Client; visits
   const c = d.cmap.get(initial.id) ?? initial
   const visits = d.clients.length ? d.visits.filter(v => v.clientId === c.id) : initialVisits
   const h = clientHistory(procsOf(c), visits, c.payments)
-  const del = (date: string) => deleteVisit(c, date, e => window.alert(e))
+  const del = async (date: string) => {
+    const r = await askDelete(c, date, e => window.alert(e))
+    if (r && r !== true) sheet(r)
+  }
   return (
     <SheetFrame title={'История: ' + c.name}>
       {!h.length && <div className="empty">Приёмов пока нет</div>}
