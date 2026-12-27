@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { certInfo, certProblem, chatLink, clientHistory, consentLink, matchConsent, dayRevenue, firstName, flowWords, greeting, recKinds, editDay, hasConsent, matchClient, missing, samePhone, removeDay, fmtPhone, total, nextCertNumber, normCert, normPhone, parseBackup, photoHeader, photoOwner, photoSets } from './logic.ts'
+import { certInfo, certProblem, chatLink, clientHistory, consentLink, matchConsent, dayRevenue, recKinds, editDay, hasConsent, matchClient, missing, samePhone, removeDay, fmtPhone, total, nextCertNumber, normCert, normPhone, parseBackup, photoHeader, photoOwner, photoSets } from './logic.ts'
 import type { Cert, Client, Photo, Visit } from './db'
 
 const cert: Cert = { id: 1, number: '2026-0001', owner: 'Ольга', phone: '79990000000', service: 'Чистка', amount: 3000, issued: '2026-01-01', expires: '2099-12-31', buyer: '', notes: '' }
@@ -76,16 +76,6 @@ test('кнопка рекомендации: процедура с картин�
   assert.deepEqual(recKinds([{ name: 'Коррекция губ', prep: 'Стилаж' }, { name: 'Губы', prep: ' ' }]), ['lips'])
   assert.deepEqual(recKinds([{ name: 'Коррекция ботокс', prep: 'Диспорт' }, { name: 'Ботокс', prep: 'RF' }]), ['botox'], 'одна картинка, а не две')
   assert.deepEqual(recKinds([{ name: 'Коррекция ботокс', prep: '' }, { name: 'Другое', prep: 'RF' }]), [])
-})
-
-test('обращение на картинке', () => {
-  for (const [full, name] of [['Анна Иванова', 'Анна'], ['Иванова Анна', 'Анна'], ['Ева Смирнова', 'Ева'], ['  ', ''], ['Марина', 'Марина'], ['Калинина Ирина', 'Ирина'],
-    ['Шевченко Алёна Игоревна', 'Алёна'], ['Анна Сергеевна Петрова', 'Анна'], ['Мельник Ольга', 'Ольга'], ['Петрова', ''], ['Петрова Снежинка', 'Снежинка']])
-    assert.equal(firstName(full), name, full)
-  assert.equal(greeting('botox', 'Анна').bold, 'Анна, здравствуйте!')
-  assert.match(greeting('lips', '').text, /^В/)
-  assert.deepEqual(flowWords('аа бб вв', 5, 3, s => s.length), ['аа', 'бб вв'])
-  assert.deepEqual(flowWords('аа бб', 5, 5, s => s.length), ['', 'аа бб'])
 })
 
 test('чат по номеру', () => {

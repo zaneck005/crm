@@ -227,7 +227,7 @@ function ClientCard({ c, d, onBack, backTo }: { c: Client; d: Data; onBack: () =
           <section>
             <h2>Рекомендация после процедуры</h2>
             {recKinds(lastVisit.procs).length
-              ? <RecSend key={c.id + lastVisit.date} procs={lastVisit.procs} clientName={c.name} phone={c.phone} />
+              ? <RecSend key={c.id + lastVisit.date} procs={lastVisit.procs} phone={c.phone} />
               : <p className="muted hint top-gap">Чтобы отправить рекомендацию, укажите препарат: «Изменить приём» ниже.</p>}
           </section>
         )}
