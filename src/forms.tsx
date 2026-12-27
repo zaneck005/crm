@@ -9,7 +9,7 @@ const ask = (q: string) => window.confirm(q)
 
 // ================= Кнопка «Отправить рекомендацию» =================
 /** Видна, только когда выбрана процедура, для которой есть рекомендация, и указан препарат */
-function RecSend({ procs, clientName, phone }: { procs: Proc[]; clientName: string; phone: string }) {
+export function RecSend({ procs, clientName, phone }: { procs: Proc[]; clientName: string; phone: string }) {
   const kinds = recKinds(procs)
   const name = firstName(clientName) // на картинке только имя, без фамилии
   const [imgs, setImgs] = useState<Partial<Record<RecKind, RecImage>>>({})
@@ -73,6 +73,14 @@ function RecSend({ procs, clientName, phone }: { procs: Proc[]; clientName: stri
     </div>
   )
 }
+
+/** Рекомендация по уже сохранённому приёму — из истории */
+export const RecSheet = ({ client, procs, date }: { client: Client; procs: Proc[]; date: string }) => (
+  <SheetFrame title="Рекомендация" back="Закрыть">
+    <div className="who"><b>{client.name}</b><small>{[date && 'Приём ' + fmtDate(date), ...procs.map(p => p.name)].filter(Boolean).join(' · ')}</small></div>
+    <RecSend procs={procs} clientName={client.name} phone={client.phone} />
+  </SheetFrame>
+)
 
 // ================= Запись =================
 type Draft = Omit<Visit, 'id'> & { id?: number }

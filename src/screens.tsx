@@ -2,10 +2,10 @@ import { useLayoutEffect, useRef, useState, type ChangeEvent, type ReactNode } f
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, procLabel, procsOf, type Cert, type Client, type Consent, type Proc, type Visit } from './db'
 import {
-  addDays, APP, certInfo, clientHistory, hasConsent, certProblem, fmtDate, fmtDay, fmtPhone, matchClient,
+  addDays, APP, certInfo, clientHistory, hasConsent, recKinds, certProblem, fmtDate, fmtDay, fmtPhone, matchClient,
   addMonths, dayRevenue, iso, total, nextCertNumber, normCert, parseBackup, photoOwner, today, type Backup, type CertState,
 } from './logic'
-import { AppointmentForm, CertForm, ClientForm, ConsentForm, ConsentPaste, deleteVisit, MyPhone, saveConsent, ServiceForm, VisitEdit, VisitForm } from './forms'
+import { AppointmentForm, CertForm, ClientForm, ConsentForm, ConsentPaste, deleteVisit, MyPhone, RecSend, RecSheet, saveConsent, ServiceForm, VisitEdit, VisitForm } from './forms'
 import { isPhotosFile, Photos, photosFile, restorePhotos } from './photos'
 import { connect, deleteLinks, getServer, serverName, setServer } from './server'
 import { AddBtn, CERT, Field, Icons, money, Search, Seg, SheetFrame, STATUS, useData, useNav, useSheet, type Data } from './ui'
@@ -223,6 +223,14 @@ function ClientCard({ c, d, onBack, backTo }: { c: Client; d: Data; onBack: () =
         {!c.max && c.phone && <p className="muted hint">MAX: номер скопируется — вставьте его в поиск. Или добавьте ссылку на профиль в «Изменить».</p>}
         <button className="btn big" onClick={() => sheet(<AppointmentForm client={c} />)}>{Icons.plus}Новый приём</button>
         <Consents c={c} last={lastVisit} />
+        {lastVisit && lastVisit.procs.length > 0 && (
+          <section>
+            <h2>Рекомендация после процедуры</h2>
+            {recKinds(lastVisit.procs).length
+              ? <RecSend key={c.id + lastVisit.date} procs={lastVisit.procs} clientName={c.name} phone={c.phone} />
+              : <p className="muted hint top-gap">Чтобы отправить рекомендацию, укажите препарат: «Изменить приём» ниже.</p>}
+          </section>
+        )}
         <Photos key={c.id} c={c} />
         {lastVisit && (
           <Card title={'Последний приём · ' + fmtDate(lastVisit.date)}>
@@ -309,6 +317,7 @@ function HistorySheet({ c: initial, visits: initialVisits }: { c: Client; visits
           {x.procs.map((p, i) => <div className="kv" key={'p' + i}><span>{p.name}</span><span>{p.prep || '—'}</span></div>)}
           {x.visits.map(v => <div className="kv" key={v.id}><span>{v.service || 'Запись'} · {STATUS[v.status]}</span><span>{v.preps.join(', ') || '—'}</span></div>)}
           {x.sum > 0 && <div className="kv"><span>Стоимость за день</span><b>{money(x.sum)}</b></div>}
+          {recKinds(x.procs).length > 0 && <div className="pad"><button className="link" onClick={() => sheet(<RecSheet client={c} procs={x.procs} date={x.date} />)}>Отправить рекомендацию</button></div>}
           {(x.procs.length > 0 || x.sum > 0) && <div className="between pad">
             <button className="link" onClick={() => sheet(<VisitEdit client={c} date={x.date} />)}>Изменить приём</button>
             <button className="link danger" onClick={() => del(x.date)}>Удалить этот приём</button>
