@@ -18,7 +18,7 @@
 <style>
 :root {
   --bg: #f6f0e8; --card: #fff; --text: #2e2820; --muted: #75685a; --line: #ede5da;
-  --accent: #5d4a32; --accent-soft: #ece2d3; --green: #2f7d55; --green-soft: #e2f2e9; --warn-soft: #fff3d6;
+  --accent: #5d4a32; --accent-soft: #ece2d3; --green: #2f7d55; --green-soft: #e2f2e9;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
   color: var(--text); background: var(--bg); -webkit-text-size-adjust: 100%;
 }
@@ -26,7 +26,7 @@
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); font-size: 17px; line-height: 1.45; }
 main { max-width: 640px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 32px); }
-.trial { background: var(--warn-soft); border-radius: 12px; padding: 10px 14px; margin-bottom: 16px; font-size: 15px; }
+#bad { text-align: center; }
 .logo { display: block; width: 72px; height: 72px; border-radius: 18px; margin: 0 auto 14px; }
 h1 { font-size: 21px; line-height: 1.25; text-align: center; margin: 0 0 14px; overflow-wrap: break-word; }
 .intro { margin: 0 4px 18px; }
@@ -60,8 +60,11 @@ button:disabled { background: #d9cdbc; color: #6b5d4a; cursor: default; }
 </head>
 <body>
 <main id="page">
-  <div class="trial" id="bad" hidden>Ссылка открылась не полностью. Попросите прислать её ещё раз.</div>
   <img class="logo" src="logo.png" alt="TE LOVE TI">
+  <div id="bad" hidden>
+    <h1></h1>
+    <p></p>
+  </div>
   <form id="form" autocomplete="off">
     <div id="doc">
     <h1>ИНФОРМИРОВАННОЕ ДОБРОВОЛЬНОЕ СОГЛАСИЕ НА КОСМЕТОЛОГИЧЕСКУЮ ПРОЦЕДУРУ</h1>
@@ -188,11 +191,19 @@ async function sendToServer(fio) {
   $('#doneAt').textContent = res.at
   showSent('Согласие отправлено', 'Спасибо! Мы его получили. Страницу можно закрыть.')
 }
+/** Без личной ссылки отправить согласие нельзя, поэтому вместо документа — подсказка, что делать */
+function showLinkState(ok, bare) {
+  $('#bad').hidden = ok; $('#form').hidden = !ok
+  $('#bad h1').textContent = bare ? 'Согласие на процедуру' : 'Эта ссылка не работает'
+  $('#bad p').textContent = bare
+    ? 'Согласие открывается по личной ссылке. Нажмите на ссылку в сообщении, которое мы вам прислали.'
+    : 'Возможно, она устарела или скопировалась не целиком. Откройте ссылку из нашего последнего сообщения. Если не поможет, напишите нам, и мы пришлём новую.'
+}
 function readLink() {
   if (server) {
     proc = server.proc
     document.querySelectorAll('.proc').forEach(e => { e.textContent = proc })
-    $('#bad').hidden = !!proc
+    showLinkState(!!proc, location.pathname === '/')
     if (server.signed) { $('#doneData').hidden = true; showSent('Согласие уже отправлено', 'Мы его получили. Больше ничего делать не нужно.') }
     return
   }
@@ -211,7 +222,7 @@ function readLink() {
     }
   }
   document.querySelectorAll('.proc').forEach(e => { e.textContent = proc })
-  $('#bad').hidden = !!(proc && phone && code)
+  showLinkState(!!(proc && phone && code), !h)
 }
 const day = d => d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' })
 const time = d => d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
