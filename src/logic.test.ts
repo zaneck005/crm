@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { certInfo, certProblem, chatLink, clientHistory, consentLink, matchConsent, dayRevenue, firstName, flowWords, greeting, recKinds, editDay, removeDay, fmtPhone, total, nextCertNumber, normCert, normPhone, parseBackup, photoHeader, photoOwner, photoSets } from './logic.ts'
+import { certInfo, certProblem, chatLink, clientHistory, consentLink, matchConsent, dayRevenue, firstName, flowWords, greeting, recKinds, editDay, hasConsent, removeDay, fmtPhone, total, nextCertNumber, normCert, normPhone, parseBackup, photoHeader, photoOwner, photoSets } from './logic.ts'
 import type { Cert, Client, Photo, Visit } from './db'
 
 const cert: Cert = { id: 1, number: '2026-0001', owner: 'Ольга', phone: '79990000000', service: 'Чистка', amount: 3000, issued: '2026-01-01', expires: '2099-12-31', buyer: '', notes: '' }
@@ -79,10 +79,9 @@ test('кнопка рекомендации: процедура с картин�
 })
 
 test('обращение на картинке', () => {
-  assert.equal(firstName('Анна Иванова'), 'Анна')
-  assert.equal(firstName('Иванова Анна'), 'Анна')
-  assert.equal(firstName('Ева Смирнова'), 'Ева')
-  assert.equal(firstName('  '), '')
+  for (const [full, name] of [['Анна Иванова', 'Анна'], ['Иванова Анна', 'Анна'], ['Ева Смирнова', 'Ева'], ['  ', ''], ['Марина', 'Марина'], ['Калинина Ирина', 'Ирина'],
+    ['Шевченко Алёна Игоревна', 'Алёна'], ['Анна Сергеевна Петрова', 'Анна'], ['Мельник Ольга', 'Ольга'], ['Петрова', ''], ['Петрова Снежинка', 'Снежинка']])
+    assert.equal(firstName(full), name, full)
   assert.equal(greeting('botox', 'Анна').bold, 'Анна, здравствуйте!')
   assert.match(greeting('lips', '').text, /^В/)
   assert.deepEqual(flowWords('аа бб вв', 5, 3, s => s.length), ['аа', 'бб вв'])
@@ -158,4 +157,14 @@ test('исправление приёма', () => {
   assert.deepEqual(b.payments, { '2026-01-05': 8000 })
   assert.deepEqual(b.procedures.map(p => p.date), ['2026-01-05', '2026-01-05'])
   assert.equal(b.visitDate, '2026-01-05')
+})
+
+test('кнопка «Отправить согласие»: есть ли подписанное', () => {
+  const x = { code: '1', proc: 'Ботокс, Губы', sent: '2026-02-01', day: '2026-02-01', text: 'ок' }
+  assert.equal(hasConsent([x], '2026-02-01', ['Губы']), true)
+  assert.equal(hasConsent([x], '2026-02-01', ['Губы', 'Био']), false)
+  assert.equal(hasConsent([x], '2026-05-01', ['Губы']), false) // новый приём — новое согласие
+  assert.equal(hasConsent([{ ...x, text: undefined }], '2026-02-01', ['Губы']), false)
+  assert.equal(hasConsent([{ ...x, day: undefined }], '2026-02-10', ['Губы']), true)
+  assert.equal(hasConsent([{ ...x, proc: 'Коррекция губ' }], '2026-02-01', ['Губы']), false)
 })

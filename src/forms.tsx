@@ -11,7 +11,7 @@ const ask = (q: string) => window.confirm(q)
 /** Видна, только когда выбрана процедура, для которой есть рекомендация, и указан препарат */
 function RecSend({ procs, clientName, phone }: { procs: Proc[]; clientName: string; phone: string }) {
   const kinds = recKinds(procs)
-  const [name, setName] = useState(() => firstName(clientName))
+  const name = firstName(clientName) // на картинке только имя, без фамилии
   const [imgs, setImgs] = useState<Partial<Record<RecKind, RecImage>>>({})
   const [sent, setSent] = useState<{ app: string; url: string; copied: boolean } | null>(null)
   const [err, setErr] = useState('')
@@ -44,7 +44,6 @@ function RecSend({ procs, clientName, phone }: { procs: Proc[]; clientName: stri
   if (!kinds.length) return null
   return (
     <div className="group">
-      <Field label="Имя на картинке с рекомендацией"><input value={name} onChange={e => setName(e.target.value)} /></Field>
       {err && <div className="note muted">{err}</div>}
       <div className="pad-all">
         {kinds.map(k => (
@@ -365,14 +364,14 @@ function ConsentSend({ link, phone, check = () => true, onSend, wa, other }: {
   )
 }
 
-export function ConsentForm({ client, preset = [], note }: { client: Client; preset?: string[]; note?: ReactNode }) {
+export function ConsentForm({ client, preset = [], day, note }: { client: Client; preset?: string[]; day?: string; note?: ReactNode }) {
   const close = useSheet()
   const [names, setNames] = useState(preset)
   const link = useConsentLink(names)
 
   async function sent(consent: Consent) {
     // данные берём свежие: карточку могли изменить, пока окно открыто
-    await db.clients.where('id').equals(client.id).modify(c => { c.consents = [...(c.consents ?? []), consent] })
+    await db.clients.where('id').equals(client.id).modify(c => { c.consents = [...(c.consents ?? []), { ...consent, ...(day && { day }) }] })
     close(null)
   }
 
@@ -432,7 +431,7 @@ export function VisitEdit({ client, date: day }: { client: Client; date: string 
       }
     })
     close(sent && !fixed
-      ? <ConsentForm client={client} preset={procs.map(p => p.name)} note={<><b>Приём исправлен.</b> Прежнее согласие было на другую процедуру: {before}. Отправьте клиенту новое.</>} />
+      ? <ConsentForm client={client} preset={procs.map(p => p.name)} day={date} note={<><b>Приём исправлен.</b> Прежнее согласие было на другую процедуру: {before}. Отправьте клиенту новое.</>} />
       : null)
   }
   async function del() {

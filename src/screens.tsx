@@ -1,8 +1,8 @@
 import { useState, type ChangeEvent, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, procLabel, procsOf, type Cert, type Client, type Consent, type Visit } from './db'
+import { db, procLabel, procsOf, type Cert, type Client, type Consent, type Proc, type Visit } from './db'
 import {
-  addDays, APP, certInfo, clientHistory, certProblem, fmtDate, fmtDay, fmtPhone, matchClient,
+  addDays, APP, certInfo, clientHistory, hasConsent, certProblem, fmtDate, fmtDay, fmtPhone, matchClient,
   addMonths, dayRevenue, iso, removeDay, total, nextCertNumber, normCert, parseBackup, photoOwner, today, type Backup, type CertState,
 } from './logic'
 import { AppointmentForm, CertForm, ClientForm, ConsentForm, ConsentPaste, MyPhone, saveConsent, ServiceForm, VisitEdit, VisitForm } from './forms'
@@ -205,7 +205,7 @@ function ClientCard({ c, d, onBack }: { c: Client; d: Data; onBack: () => void }
         </div>
         {!c.max && c.phone && <p className="muted hint">MAX: номер скопируется — вставьте его в поиск. Или добавьте ссылку на профиль в «Изменить».</p>}
         <button className="btn big" onClick={() => sheet(<AppointmentForm client={c} />)}>{Icons.plus}Новый приём</button>
-        <Consents c={c} />
+        <Consents c={c} last={lastVisit} />
         <Photos key={c.id} c={c} />
         {lastVisit && (
           <Card title={'Последний приём · ' + fmtDate(lastVisit.date)}>
@@ -227,9 +227,12 @@ function ClientCard({ c, d, onBack }: { c: Client; d: Data; onBack: () => void }
   )
 }
 
-function Consents({ c }: { c: Client }) {
+/** last — последний приём: кнопка отправки видна, пока на его процедуры нет подписанного согласия */
+function Consents({ c, last }: { c: Client; last?: { date: string; procs: Proc[] } }) {
   const sheet = useSheet()
   const list = c.consents ?? []
+  const names = last?.procs.map(p => p.name) ?? []
+  const need = names.length > 0 && !hasConsent(list, last!.date, names)
   async function paste() {
     let text = ''
     try { text = await navigator.clipboard.readText() } catch { /* не разрешили — вставят вручную */ }
@@ -261,7 +264,8 @@ function Consents({ c }: { c: Client }) {
           ))}
         </div>
       )}
-      <button className="btn ghost" onClick={() => sheet(<ConsentForm client={c} />)}>Отправить согласие</button>
+      {need && <button className="btn ghost" onClick={() => sheet(<ConsentForm client={c} preset={names} day={last!.date} />)}>Отправить согласие</button>}
+      {!need && !list.length && <p className="muted hint top-gap">Отправляется вместе с приёмом: нажмите «Новый приём».</p>}
     </section>
   )
 }
