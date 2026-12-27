@@ -39,17 +39,11 @@ export function editDay(procs: Proc[], payments: Record<string, number> = {}, da
   return { procedures, payments: sums, visitDate: lastDay(procedures, sums) }
 }
 
-const plural = (n: number, one: string, few: string, many: string) =>
-  `${n} ${({ one, few } as Record<string, string>)[new Intl.PluralRules('ru').select(n)] ?? many}`
-export const visitsLabel = (n: number) => (n === 1 ? 'первый визит' : plural(n, 'визит', 'визита', 'визитов'))
-/** Когда был приём: до 30 дней — «12 дней назад», раньше (или если дата впереди) — число, для другого года с годом */
-export function agoLabel(date: string, on = today()) {
-  const n = Math.round((at(date).getTime() - at(on).getTime()) / -864e5)
-  if (n === 0) return 'сегодня'
-  if (n === 1) return 'вчера'
-  if (n > 1 && n <= 30) return plural(n, 'день', 'дня', 'дней') + ' назад'
-  return date.slice(0, 4) === on.slice(0, 4) ? fmtShort(date) : fmtDate(date)
-}
+const VISITS: Record<string, string> = { one: 'визит', few: 'визита' }
+export const visitsLabel = (n: number) => `Всего ${n} ${VISITS[new Intl.PluralRules('ru').select(n)] ?? 'визитов'}`
+/** «15 декабря», для другого года — «20 декабря 2025 г.» */
+export const fmtLong = (s: string, on = today()) =>
+  at(s).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', ...(s.slice(0, 4) !== on.slice(0, 4) && { year: 'numeric' }) })
 
 /** У приёма не указана сумма. Коррекция бывает бесплатной, поэтому для неё это не ошибка */
 export const noSum = (procs: Proc[], sum: number) => !(sum > 0) && !(procs.length > 0 && procs.every(p => p.name.startsWith('Коррекция')))

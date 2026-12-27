@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type ChangeEvent, type ReactNode } f
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, procLabel, procsOf, type Cert, type Client, type Consent, type Proc, type Visit } from './db'
 import {
-  addDays, agoLabel, APP, certInfo, clientHistory, consentState, recKinds, certProblem, fmtDate, fmtDay, fmtPhone, matchClient, noSum, visitsLabel,
+  addDays, APP, certInfo, clientHistory, consentState, recKinds, certProblem, fmtDate, fmtDay, fmtLong, fmtPhone, matchClient, noSum, visitsLabel,
   addMonths, dayRevenue, iso, total, nextCertNumber, normCert, parseBackup, photoOwner, today, type Backup, type CertState,
 } from './logic'
 import { AppointmentForm, CertForm, ClientForm, ConsentForm, ConsentPaste, askDelete, MyPhone, RecSend, RecSheet, saveConsent, ServiceForm, VisitEdit, VisitForm } from './forms'
@@ -176,21 +176,22 @@ function ClientRow({ c, photos, showPhone, onOpen }: { c: Client; photos: boolea
   const history = clientHistory(procsOf(c), [], c.payments) // приёмы без даты — в конце, одной группой
   const last = history[0]
   const consent = consentState(c.consents, last?.date ? last : undefined)
-  const unpaid = !!last?.date && noSum(last.procs, last.sum)
+  // что нужно сделать — одним блоком внизу строки
+  const todo = [consent && consent !== 'signed' && CONSENT[consent], last?.date && noSum(last.procs, last.sum) && 'Не указана сумма'].filter(Boolean).join(' · ')
   return (
     <div className="item" role="button" tabIndex={0} onClick={onOpen}>
       <div className="grow">
         <b>{c.name}</b>
         {showPhone && c.phone && <small>{fmtPhone(c.phone)}</small>}
-        <small>{!last ? 'Приёмов ещё нет' : last.procs.map(procLabel).join(', ') || 'Процедура не указана'}</small>
+        <small>{!last ? 'Визитов ещё не было' : last.date ? `${last.date > today() ? 'Визит' : 'Последний визит'}: ${fmtLong(last.date)}` : 'Дата визита не указана'}</small>
+        {last && <small>{last.procs.map(procLabel).join(', ') || 'Процедура не указана'}</small>}
         {(last?.date || photos) && (
-          <small className="facts">
-            {last?.date && <span>{agoLabel(last.date)} · {visitsLabel(history.length)}</span>}
+          <small>
+            {last?.date && visitsLabel(history.length)}
             {photos && <span className="has-photo" role="img" aria-label="Есть фото">{Icons.camera}</span>}
           </small>
         )}
-        {consent && consent !== 'signed' && <small className="no-consent">{CONSENT[consent]}</small>}
-        {unpaid && <small className="no-sum">Не указана сумма</small>}
+        {todo && <small className="todo">{todo}</small>}
       </div>
       {c.contra && <span className="badge red">!</span>}
       {/* без приёмов отметки нет, но место остаётся: отметки стоят ровным столбцом */}

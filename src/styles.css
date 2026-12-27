@@ -50,10 +50,8 @@ p { margin: 0 0 10px; line-height: 1.45; }
 .mark svg { width: 100%; height: 100%; stroke-width: 3; }
 .mark.yes { background: var(--green); color: #fff; }
 .mark.no { background: var(--red-soft); color: var(--red); box-shadow: inset 0 0 0 1.5px var(--red); }
-.grow small.no-consent { color: var(--red); }
-.grow small.no-sum { color: var(--text); font-weight: 600; }
-.grow small.facts { display: flex; align-items: center; gap: 7px; }
-.has-photo svg { display: block; width: 18px; height: 18px; }
+.grow small.todo { color: var(--red); margin-top: 6px; }
+.has-photo svg { width: 18px; height: 18px; margin-left: 7px; vertical-align: -4px; }
 
 /* кнопки */
 .btn { appearance: none; border: 0; display: flex; align-items: center; justify-content: center; width: 100%; min-height: 50px; margin-top: 10px;

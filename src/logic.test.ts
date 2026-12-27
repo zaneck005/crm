@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { certInfo, certProblem, chatLink, clientHistory, consentLink, matchConsent, dayRevenue, recKinds, editDay, consentState, hasConsent, matchClient, agoLabel, visitsLabel, noSum, missing, samePhone, removeDay, fmtPhone, total, nextCertNumber, normCert, normPhone, parseBackup, photoHeader, photoOwner, photoSets } from './logic.ts'
+import { certInfo, certProblem, chatLink, clientHistory, consentLink, matchConsent, dayRevenue, recKinds, editDay, consentState, hasConsent, matchClient, fmtLong, visitsLabel, noSum, missing, samePhone, removeDay, fmtPhone, total, nextCertNumber, normCert, normPhone, parseBackup, photoHeader, photoOwner, photoSets } from './logic.ts'
 import type { Cert, Client, Photo, Visit } from './db'
 
 const cert: Cert = { id: 1, number: '2026-0001', owner: 'Ольга', phone: '79990000000', service: 'Чистка', amount: 3000, issued: '2026-01-01', expires: '2099-12-31', buyer: '', notes: '' }
@@ -174,10 +174,9 @@ test('отметка согласия в списке клиентов — по 
 
 test('строка клиента: когда был, сколько визитов, указана ли сумма', () => {
   const on = '2026-12-27'
-  for (const [d, s] of [['2026-12-27', 'сегодня'], ['2026-12-26', 'вчера'], ['2026-12-25', '2 дня назад'], ['2026-12-15', '12 дней назад'], ['2026-12-06', '21 день назад'], ['2026-11-27', '30 дней назад'], ['2025-12-20', '20.12.2025'], ['2027-01-05', '05.01.2027']])
-    assert.equal(agoLabel(d, on), s)
-  assert.match(agoLabel('2026-10-02', on), /^2 окт/)
-  assert.deepEqual([1, 2, 5, 21].map(visitsLabel), ['первый визит', '2 визита', '5 визитов', '21 визит'])
+  assert.equal(fmtLong('2026-12-15', on), '15 декабря')
+  assert.match(fmtLong('2025-12-20', on), /^20 декабря 2025/)
+  assert.deepEqual([1, 2, 5, 21].map(visitsLabel), ['Всего 1 визит', 'Всего 2 визита', 'Всего 5 визитов', 'Всего 21 визит'])
   const p = (name: string) => ({ name, prep: '' })
   assert.equal(noSum([p('Ботокс')], 0), true)
   assert.equal(noSum([p('Ботокс')], 100), false)
