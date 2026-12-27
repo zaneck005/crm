@@ -312,13 +312,14 @@ const procLine = (names: string[]) => Object.keys(PROCEDURES).filter(p => names.
 const scrollTop = () => document.querySelector('.overlay')?.scrollTo(0, 0)
 
 /** Ссылка на согласие для выбранных процедур. Готовится заранее: iOS открывает WhatsApp и «Поделиться» только сразу по нажатию */
-function useConsentLink(names: string[]) {
+function useConsentLink(names: string[], known?: Consent) {
   const [server] = useState(getServer)
   const [phone, setPhone] = useState<string>(localStorage.myPhone ?? '')
-  const [code] = useState(() => server ? randomId(10) : [...crypto.getRandomValues(new Uint16Array(2))].map(n => String(n % 10000).padStart(4, '0')).join('-'))
+  const [fresh] = useState(() => server ? randomId(10) : [...crypto.getRandomValues(new Uint16Array(2))].map(n => String(n % 10000).padStart(4, '0')).join('-'))
   const [askPhone] = useState(!server && !chatLink('wa', phone))
   const all = Object.keys(PROCEDURES)
   const proc = procLine(names)
+  const code = known?.proc === proc ? known.code : fresh // повторная отправка — та же ссылка
   const [saved, setSaved] = useState('') // для какой процедуры ссылка уже есть на сервере
   const [err, setErr] = useState('')
   const [attempt, setAttempt] = useState(0)
@@ -366,11 +367,12 @@ function ConsentSend({ link, phone, check = () => true, onSend, wa, other }: {
 export function ConsentForm({ client, preset = [], day, note }: { client: Client; preset?: string[]; day?: string; note?: ReactNode }) {
   const close = useSheet()
   const [names, setNames] = useState(preset)
-  const link = useConsentLink(names)
+  const [known] = useState(() => (client.consents ?? []).filter(x => x.auto && !x.text && (x.day ?? day) === day).pop())
+  const link = useConsentLink(names, known)
 
   async function sent(consent: Consent) {
     // данные берём свежие: карточку могли изменить, пока окно открыто
-    await db.clients.where('id').equals(client.id).modify(c => { c.consents = [...(c.consents ?? []), { ...consent, ...(day && { day }) }] })
+    await db.clients.where('id').equals(client.id).modify(c => { c.consents = [...(c.consents ?? []).filter(x => x.code !== consent.code), { ...consent, ...(day && { day }) }] })
     close(null)
   }
 
@@ -396,6 +398,26 @@ export function ConsentForm({ client, preset = [], day, note }: { client: Client
 }
 
 // ================= Изменить приём =================
+/** Удалить приём за день вместе с неподписанным согласием на него. Возвращает false, если передумали или нет связи */
+export async function deleteVisit(client: Client, day: string, onError: (e: string) => void): Promise<boolean> {
+  const pending = day ? (client.consents ?? []).filter(x => !x.text && (x.day ?? x.sent) === day) : []
+  if (!ask(`Удалить приём ${day ? 'за ' + fmtDate(day) : 'без даты'}? Процедуры и сумма за этот день будут удалены.`
+    + (pending.length ? ' Неподписанное согласие тоже уберётся, ссылка у клиента перестанет открываться.' : ''))) return false
+  const server = getServer(), ids = pending.filter(x => x.auto).map(x => x.code)
+  let signed: Awaited<ReturnType<typeof fetchSigned>> = {}
+  if (server && ids.length) try {
+    signed = await fetchSigned(server, ids) // клиент мог подписать только что — такое согласие сохраняем
+    const drop = ids.filter(id => !signed[id])
+    if (drop.length) await deleteLinks(server, drop)
+  } catch (e) { onError('Приём не удалён. ' + (e as Error).message); return false }
+  await db.clients.where('id').equals(client.id).modify(c => {
+    Object.assign(c, removeDay(procsOf(c), c.payments, day))
+    for (const x of c.consents ?? []) if (!x.text && signed[x.code]) Object.assign(x, { got: signed[x.code].date, text: signed[x.code].text })
+    if (c.consents) c.consents = c.consents.filter(x => x.text || !pending.some(y => y.code === x.code))
+  })
+  return true
+}
+
 export function VisitEdit({ client, date: day }: { client: Client; date: string }) {
   const close = useSheet()
   const was = procsOf(client).filter(p => (p.date ?? '') === day)
@@ -434,9 +456,9 @@ export function VisitEdit({ client, date: day }: { client: Client; date: string 
       : null)
   }
   async function del() {
-    if (!ask(`Удалить приём ${day ? 'за ' + fmtDate(day) : 'без даты'}? Процедуры и сумма за этот день будут удалены.`)) return
-    await db.clients.where('id').equals(client.id).modify(c => { Object.assign(c, removeDay(procsOf(c), c.payments, day)) })
-    close(null)
+    if (busy.current) return
+    busy.current = true
+    if (await deleteVisit(client, day, fail)) close(null); else busy.current = false
   }
 
   return (

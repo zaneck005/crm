@@ -3,9 +3,9 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db, procLabel, procsOf, type Cert, type Client, type Consent, type Proc, type Visit } from './db'
 import {
   addDays, APP, certInfo, clientHistory, hasConsent, certProblem, fmtDate, fmtDay, fmtPhone, matchClient,
-  addMonths, dayRevenue, iso, removeDay, total, nextCertNumber, normCert, parseBackup, photoOwner, today, type Backup, type CertState,
+  addMonths, dayRevenue, iso, total, nextCertNumber, normCert, parseBackup, photoOwner, today, type Backup, type CertState,
 } from './logic'
-import { AppointmentForm, CertForm, ClientForm, ConsentForm, ConsentPaste, MyPhone, saveConsent, ServiceForm, VisitEdit, VisitForm } from './forms'
+import { AppointmentForm, CertForm, ClientForm, ConsentForm, ConsentPaste, deleteVisit, MyPhone, saveConsent, ServiceForm, VisitEdit, VisitForm } from './forms'
 import { isPhotosFile, Photos, photosFile, restorePhotos } from './photos'
 import { connect, deleteLinks, getServer, serverName, setServer } from './server'
 import { AddBtn, CERT, Field, Icons, money, Search, Seg, SheetFrame, STATUS, useData, useSheet, type Data } from './ui'
@@ -240,7 +240,7 @@ function Consents({ c, last }: { c: Client; last?: { date: string; procs: Proc[]
     if (err) sheet(<ConsentPaste client={c} text={text} error={err} />)
   }
   const del = async (x: Consent) => {
-    if (!window.confirm(x.text ? `Удалить полученное согласие (${x.proc}, ${fmtDate(x.got!)}) навсегда?` : 'Убрать это согласие из карточки?')) return
+    if (!window.confirm(`Удалить полученное согласие (${x.proc}, ${fmtDate(x.got!)}) навсегда?`)) return
     const server = getServer()
     if (x.auto && server) try { await deleteLinks(server, [x.code]) } catch (e) { return window.alert('Согласие не удалено. ' + (e as Error).message) }
     // список берём свежий: пока шёл запрос, мог прийти другой ответ
@@ -258,7 +258,7 @@ function Consents({ c, last }: { c: Client; last?: { date: string; procs: Proc[]
               {!x.text && !x.auto && <button className="btn small" onClick={paste}>Вставить согласие</button>}
               <div className="between">
                 {x.text && <button className="link" onClick={() => sheet(<ConsentText c={c} x={x} />)}>Показать согласие</button>}
-                <button className="link danger" onClick={() => del(x)}>{x.text ? 'Удалить' : 'Убрать'}</button>
+                {x.text && <button className="link danger" onClick={() => del(x)}>Удалить</button>}
               </div>
             </div>
           ))}
@@ -283,10 +283,7 @@ function HistorySheet({ c: initial, visits: initialVisits }: { c: Client; visits
   const c = d.cmap.get(initial.id) ?? initial
   const visits = d.clients.length ? d.visits.filter(v => v.clientId === c.id) : initialVisits
   const h = clientHistory(procsOf(c), visits, c.payments)
-  const del = async (date: string) => {
-    if (!window.confirm(`Удалить приём ${date ? 'за ' + fmtDate(date) : 'без даты'}? Процедуры и сумма за этот день будут удалены.`)) return
-    await db.clients.update(c.id, removeDay(procsOf(c), c.payments, date))
-  }
+  const del = (date: string) => deleteVisit(c, date, e => window.alert(e))
   return (
     <SheetFrame title={'История: ' + c.name}>
       {!h.length && <div className="empty">Приёмов пока нет</div>}
