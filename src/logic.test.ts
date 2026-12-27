@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { certInfo, certProblem, chatLink, clientHistory, consentLink, matchConsent, dayRevenue, firstName, flowWords, greeting, recKinds, removeDay, fmtPhone, total, nextCertNumber, normCert, normPhone, parseBackup, photoHeader, photoOwner, photoSets } from './logic.ts'
+import { certInfo, certProblem, chatLink, clientHistory, consentLink, matchConsent, dayRevenue, firstName, flowWords, greeting, recKinds, editDay, hasConsent, matchClient, missing, samePhone, removeDay, fmtPhone, total, nextCertNumber, normCert, normPhone, parseBackup, photoHeader, photoOwner, photoSets } from './logic.ts'
 import type { Cert, Client, Photo, Visit } from './db'
 
 const cert: Cert = { id: 1, number: '2026-0001', owner: 'Ольга', phone: '79990000000', service: 'Чистка', amount: 3000, issued: '2026-01-01', expires: '2099-12-31', buyer: '', notes: '' }
@@ -79,10 +79,9 @@ test('кнопка рекомендации: процедура с картин�
 })
 
 test('обращение на картинке', () => {
-  assert.equal(firstName('Анна Иванова'), 'Анна')
-  assert.equal(firstName('Иванова Анна'), 'Анна')
-  assert.equal(firstName('Ева Смирнова'), 'Ева')
-  assert.equal(firstName('  '), '')
+  for (const [full, name] of [['Анна Иванова', 'Анна'], ['Иванова Анна', 'Анна'], ['Ева Смирнова', 'Ева'], ['  ', ''], ['Марина', 'Марина'], ['Калинина Ирина', 'Ирина'],
+    ['Шевченко Алёна Игоревна', 'Алёна'], ['Анна Сергеевна Петрова', 'Анна'], ['Мельник Ольга', 'Ольга'], ['Петрова', ''], ['Петрова Снежинка', 'Снежинка']])
+    assert.equal(firstName(full), name, full)
   assert.equal(greeting('botox', 'Анна').bold, 'Анна, здравствуйте!')
   assert.match(greeting('lips', '').text, /^В/)
   assert.deepEqual(flowWords('аа бб вв', 5, 3, s => s.length), ['аа', 'бб вв'])
@@ -144,4 +143,47 @@ test('фото из копии не попадают к чужому клиен�
   assert.equal(owner(3), undefined)
   assert.equal(photoOwner([olga], [{ id: 2, name: 'Вера', phone: '' }])(2), undefined)
   assert.throws(() => photoHeader('{"app":"crm-kosmetolog"}'), /не копия фото/)
+})
+
+test('исправление приёма', () => {
+  const procs = [{ name: 'Губы', prep: 'Стилаж', date: '2026-01-05' }, { name: 'Ботокс', prep: 'RF', date: '2026-02-01' }]
+  const pay = { '2026-01-05': 3000, '2026-02-01': 5000 }
+  const a = editDay(procs, pay, '2026-02-01', { date: '2026-02-01', procs: [{ name: 'Био', prep: '' }], sum: 0 })
+  assert.deepEqual(a.procedures, [procs[0], { name: 'Био', prep: '', date: '2026-02-01' }])
+  assert.deepEqual(a.payments, { '2026-01-05': 3000 })
+  assert.equal(a.visitDate, '2026-02-01')
+  // перенос на день, где приём уже есть
+  const b = editDay(procs, pay, '2026-02-01', { date: '2026-01-05', procs: [procs[1]], sum: 5000 })
+  assert.deepEqual(b.payments, { '2026-01-05': 8000 })
+  assert.deepEqual(b.procedures.map(p => p.date), ['2026-01-05', '2026-01-05'])
+  assert.equal(b.visitDate, '2026-01-05')
+})
+
+test('кнопка «Отправить согласие»: есть ли подписанное', () => {
+  const x = { code: '1', proc: 'Ботокс, Губы', sent: '2026-02-01', day: '2026-02-01', text: 'ок' }
+  assert.equal(hasConsent([x], '2026-02-01', ['Губы']), true)
+  assert.equal(hasConsent([x], '2026-02-01', ['Губы', 'Био']), false)
+  assert.equal(hasConsent([x], '2026-05-01', ['Губы']), false) // новый приём — новое согласие
+  assert.equal(hasConsent([{ ...x, text: undefined }], '2026-02-01', ['Губы']), false)
+  assert.equal(hasConsent([{ ...x, day: undefined }], '2026-02-10', ['Губы']), true)
+  assert.equal(hasConsent([{ ...x, proc: 'Коррекция губ' }], '2026-02-01', ['Губы']), false)
+})
+
+test('чего не хватает в новом приёме', () => {
+  const p = (name: string, prep = '') => ({ name, prep })
+  assert.equal(missing([p('Ботокс')], 0), 'препарат, стоимость')
+  assert.equal(missing([p('Ботокс', 'Релатокс')], 5000), '')
+  assert.equal(missing([p('Ботокс', 'Релатокс'), p('Губы')], 5000), 'препарат (Губы)')
+  assert.equal(missing([p('Коррекция ботокс', 'Релатокс')], 0), '') // коррекция бывает бесплатной
+  assert.equal(missing([p('Коррекция ботокс', 'Релатокс'), p('Губы', 'Стилаж')], 0), 'стоимость')
+  assert.equal(missing([], 3000), '')
+})
+
+test('поиск клиента и одинаковые телефоны', () => {
+  const c = { id: 1, name: 'Алёна Берёзкина', phone: '79000001001' } as Client
+  for (const q of ['алена', 'Березкина Алёна', 'берез ал', '1001', '8900000', '+7 (900) 000-10', '8 (900) 000-10-01']) assert.ok(matchClient(c, q), q)
+  for (const q of ['анна', 'Алёна Иванова', '1002', '8901']) assert.ok(!matchClient(c, q), q)
+  assert.equal(samePhone([c], '79000001001')?.id, 1)
+  assert.equal(samePhone([c], '79000001001', 1), undefined) // сам себе не двойник
+  assert.equal(samePhone([{ ...c, phone: '7' }], '7'), undefined)
 })

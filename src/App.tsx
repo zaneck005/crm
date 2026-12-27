@@ -3,7 +3,8 @@ import { useRegisterSW } from 'virtual:pwa-register/react'
 import { Calendar, Certs, Clients, More, SHOW_CERTS } from './screens'
 import { db } from './db'
 import { fetchSigned, getServer } from './server'
-import { Icons, SheetCtx } from './ui'
+import { today } from './logic'
+import { Icons, NavCtx, SheetCtx } from './ui'
 
 const ios = /iPhone|iPad|iPod/.test(navigator.userAgent)
 const installed = (navigator as { standalone?: boolean }).standalone === true || matchMedia('(display-mode: standalone)').matches
@@ -14,6 +15,8 @@ const TABS: [string, () => ReactNode, ReactNode][] = [
   ...(SHOW_CERTS ? [['Сертификаты', Certs, Icons.certs] as [string, () => ReactNode, ReactNode]] : []),
   ['Ещё', More, Icons.more],
 ]
+
+const CLIENTS = 1 // с этой вкладки приложение открывается
 
 /** Забрать с сервера ответы на отправленные согласия и сохранить их в карточках */
 async function syncConsents() {
@@ -34,7 +37,10 @@ export default function App() {
 }
 
 function Main() {
-  const [tab, setTab] = useState(0)
+  const [tab, setTab] = useState(CLIENTS)
+  const [client, setClient] = useState<number>()
+  const [fromCalendar, setFrom] = useState(false)
+  const [month, setMonth] = useState(() => today().slice(0, 7))
   const [sheet, setSheet] = useState<ReactNode>(null)
   const [locked, setLocked] = useState(() => !!localStorage.pin)
   const { needRefresh: [needRefresh], updateServiceWorker } = useRegisterSW({
@@ -59,20 +65,31 @@ function Main() {
     return () => document.removeEventListener('visibilitychange', f)
   }, [])
 
-  if (locked) return <Lock onOk={() => setLocked(false)} />
   const Screen = TABS[tab][1]
+  const nav = {
+    client, month, fromCalendar, setMonth,
+    openClient: (id: number, cal = false) => { setSheet(null); setFrom(cal); setClient(id); setTab(CLIENTS) },
+    back: () => { setClient(undefined); if (fromCalendar) setTab(0) },
+  }
+  const goTab = (i: number) => { setTab(i); setClient(undefined); setMonth(today().slice(0, 7)); scrollTo(0, 0) }
   return (
     <SheetCtx.Provider value={setSheet}>
+    <NavCtx.Provider value={nav}>
+      {locked && <Lock onOk={() => setLocked(false)} />}
+      {/* под PIN экран прячется, а не закрывается: начатое в форме остаётся на месте */}
+      <div hidden={locked}>
       {needRefresh && (
         <div className="update">Доступна новая версия<button onClick={() => updateServiceWorker(true)}>Обновить</button></div>
       )}
       <main><Screen /></main>
       <nav className="tabs">
         {TABS.map(([label, , icon], i) => (
-          <button key={label} className={i === tab ? 'on' : ''} onClick={() => { setTab(i); scrollTo(0, 0) }}>{icon}<span>{label}</span></button>
+          <button key={label} className={i === tab ? 'on' : ''} onClick={() => goTab(i)}>{icon}<span>{label}</span></button>
         ))}
       </nav>
       {sheet && <div className="overlay">{sheet}</div>}
+      </div>
+    </NavCtx.Provider>
     </SheetCtx.Provider>
   )
 }

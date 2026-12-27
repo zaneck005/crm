@@ -7,6 +7,11 @@ import { fmtPhone, normPhone } from './logic'
 export const SheetCtx = createContext<(n: ReactNode | null) => void>(() => {})
 export const useSheet = () => useContext(SheetCtx)
 
+/** Переходы между вкладками: открытая карточка клиента и месяц календаря, к которому из неё вернуться */
+export interface Nav { client?: number; month: string; fromCalendar: boolean; setMonth: (ym: string) => void; openClient: (id: number, fromCalendar?: boolean) => void; back: () => void }
+export const NavCtx = createContext<Nav>(null!)
+export const useNav = () => useContext(NavCtx)
+
 // ponytail: вся база в памяти — хватит на тысячи клиентов; если станет медленно — запросы по индексам
 export function useData() {
   const clients = useLiveQuery(() => db.clients.toArray(), []) ?? []
@@ -24,12 +29,20 @@ export const PAY = { cash: 'Наличные', card: 'Карта', transfer: 'П
 export const CERT = { active: 'Действует', booked: 'Есть запись', used: 'Использован', expired: 'Истёк' } as const
 export const money = (n: number) => (n || 0).toLocaleString('ru-RU') + ' ₽'
 
-export function SheetFrame({ title, onSave, back = 'Отмена', children }: { title: string; onSave?: () => void; back?: string; children: ReactNode }) {
+/** dirty — есть несохранённое: перед закрытием спросим; onDiscard — согласились его потерять */
+export function SheetFrame({ title, onSave, back = 'Отмена', dirty, onDiscard, children }: {
+  title: string; onSave?: () => void; back?: string; dirty?: boolean; onDiscard?: () => void; children: ReactNode
+}) {
   const close = useSheet()
+  function leave() {
+    if (dirty && !window.confirm('Закрыть без сохранения? Введённое пропадёт.')) return
+    onDiscard?.()
+    close(null)
+  }
   return (
     <div className="sheet">
       <div className="sheet-head">
-        <button className="link" onClick={() => close(null)}>{back}</button>
+        <button className="link" onClick={leave}>{back}</button>
         <b>{title}</b>
         {onSave ? <button className="link strong" onClick={onSave}>Готово</button> : <span className="spacer" />}
       </div>

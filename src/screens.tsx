@@ -1,14 +1,14 @@
-import { useState, type ChangeEvent, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, procLabel, procsOf, type Cert, type Client, type Consent, type Visit } from './db'
+import { db, procLabel, procsOf, type Cert, type Client, type Consent, type Proc, type Visit } from './db'
 import {
-  addDays, APP, certInfo, clientHistory, certProblem, fmtDate, fmtDay, fmtPhone, matchClient,
-  addMonths, dayRevenue, iso, removeDay, total, nextCertNumber, normCert, parseBackup, photoOwner, today, type Backup, type CertState,
+  addDays, APP, certInfo, clientHistory, hasConsent, certProblem, fmtDate, fmtDay, fmtPhone, matchClient,
+  addMonths, dayRevenue, iso, total, nextCertNumber, normCert, parseBackup, photoOwner, today, type Backup, type CertState,
 } from './logic'
-import { AppointmentForm, CertForm, ClientForm, ConsentForm, ConsentPaste, MyPhone, saveConsent, ServiceForm, VisitForm } from './forms'
+import { AppointmentForm, CertForm, ClientForm, ConsentForm, ConsentPaste, deleteVisit, MyPhone, saveConsent, ServiceForm, VisitEdit, VisitForm } from './forms'
 import { isPhotosFile, Photos, photosFile, restorePhotos } from './photos'
 import { connect, deleteLinks, getServer, serverName, setServer } from './server'
-import { AddBtn, CERT, Field, Icons, money, Search, Seg, SheetFrame, STATUS, useData, useSheet, type Data } from './ui'
+import { AddBtn, CERT, Field, Icons, money, Search, Seg, SheetFrame, STATUS, useData, useNav, useSheet, type Data } from './ui'
 
 /** Вкладка «Сертификаты» пока убрана. Чтобы вернуть её — true: сами сертификаты хранятся и попадают в резервную копию */
 export const SHOW_CERTS = false
@@ -97,25 +97,35 @@ const num = (n: number) => n.toLocaleString('ru-RU')
 /** Сколько фото добавлено после последней копии фото */
 const useNewPhotos = () => useLiveQuery(() => db.photos.where('at').above(localStorage.lastPhotoBackup ?? '').count(), []) ?? 0
 
+/** Пора сохранить копию. Видно на обеих главных вкладках: приложение открывается на «Клиентах» */
+function BackupWarn({ d }: { d: Data }) {
+  const t = today()
+  const last = localStorage.lastBackup as string | undefined
+  const needPhotos = useNewPhotos() > 0 && (!localStorage.lastPhotoBackup || addDays(iso(new Date(localStorage.lastPhotoBackup)), 7) < t)
+  const needBackup = d.clients.length > 0 && (!last || addDays(last, 7) < t)
+  return (
+    <>
+      {needBackup && <div className="warn">Резервную копию {last ? `не сохраняли с ${fmtDate(last)}` : 'ещё не сохраняли'}. Ещё → Сохранить копию.</div>}
+      {needPhotos && <div className="warn">Есть фото клиентов, которых нет в копии. Ещё → Сохранить копию фото.</div>}
+    </>
+  )
+}
+
 export function Calendar() {
   const d = useData()
   const sheet = useSheet()
   const t = today()
-  const [ym, setYm] = useState(t.slice(0, 7))
+  const { month: ym, setMonth: setYm } = useNav()
   const rev = dayRevenue(d.clients)
   const [y, m] = ym.split('-').map(Number)
   const first = new Date(y, m - 1, 1)
   const days = Array.from({ length: new Date(y, m, 0).getDate() }, (_, i) => `${ym}-${String(i + 1).padStart(2, '0')}`)
   const sumOf = (day: string) => total((rev.get(day) ?? []).map(x => x.sum))
   const go = (n: number) => setYm(addMonths(ym + '-01', n).slice(0, 7))
-  const last = localStorage.lastBackup as string | undefined
-  const needPhotos = useNewPhotos() > 0 && (!localStorage.lastPhotoBackup || addDays(iso(new Date(localStorage.lastPhotoBackup)), 7) < t)
-  const needBackup = d.clients.length > 0 && (!last || addDays(last, 7) < t)
 
   return (
     <Page title="Выручка">
-      {needBackup && <div className="warn">Резервную копию {last ? `не сохраняли с ${fmtDate(last)}` : 'ещё не сохраняли'}. Ещё → Сохранить копию.</div>}
-      {needPhotos && <div className="warn">Есть фото клиентов, которых нет в копии. Ещё → Сохранить копию фото.</div>}
+      <BackupWarn d={d} />
       <div className="between">
         <button className="link" aria-label="Прошлый месяц" onClick={() => go(-1)}>‹ Назад</button>
         <b className="month">{first.toLocaleDateString('ru-RU', { month: 'long' })} {y}</b>
@@ -129,7 +139,7 @@ export function Calendar() {
           return (
             <button key={day} className={(s ? 'has ' : '') + (day === t ? 'now' : '')}
               onClick={() => sheet(<DaySheet date={day} rows={rev.get(day) ?? []} />)}>
-              {+day.slice(8)}{s > 0 && <small>{num(s)}</small>}
+              {+day.slice(8)}{s > 0 && <small className={s >= 100000 ? 'long' : ''}>{num(s)}</small>}
             </button>
           )
         })}
@@ -140,13 +150,15 @@ export function Calendar() {
 }
 
 function DaySheet({ date, rows }: { date: string; rows: { c: Client; sum: number }[] }) {
+  const nav = useNav()
   return (
-    <SheetFrame title={fmtDay(date)}>
+    <SheetFrame title={fmtDay(date)} back="Закрыть">
       <Card empty="В этот день сумм нет">
         {rows.map(({ c, sum }) => (
-          <div className="item" key={c.id}>
+          <div className="item" key={c.id} role="button" tabIndex={0} onClick={() => nav.openClient(c.id, true)}>
             <div className="grow"><b>{c.name}</b><small>{fmtPhone(c.phone)}</small></div>
             <b>{money(sum)}</b>
+            <span className="chev">›</span>
           </div>
         ))}
       </Card>
@@ -160,17 +172,22 @@ export function Clients() {
   const d = useData()
   const sheet = useSheet()
   const [q, setQ] = useState('')
-  const [open, setOpen] = useState<number>()
-  const c = open ? d.cmap.get(open) : undefined
-  if (c) return <ClientCard c={c} d={d} onBack={() => setOpen(undefined)} />
+  const nav = useNav()
+  const listY = useRef(0)
+  const c = nav.client ? d.cmap.get(nav.client) : undefined
+  // карточка открывается с начала, а список — на том же месте, где его оставили
+  useLayoutEffect(() => { scrollTo(0, c ? 0 : listY.current) }, [c?.id])
+  const open = (id: number) => { listY.current = scrollY; nav.openClient(id) }
+  if (c) return <ClientCard key={c.id} c={c} d={d} onBack={nav.back} backTo={nav.fromCalendar ? 'Выручка' : 'Клиенты'} />
 
   const list = q.trim() ? d.clients.filter(x => matchClient(x, q)) : d.clients
   return (
-    <Page title="Клиенты" action={<AddBtn onClick={() => sheet(<ClientForm />)} />}>
+    <Page title="Клиенты" action={<AddBtn onClick={() => sheet(<ClientForm onAdded={id => { setQ(''); open(id) }} />)} />}>
+      <BackupWarn d={d} />
       <Search value={q} onChange={setQ} placeholder="Имя или телефон" />
       <Card empty={d.clients.length ? 'Никого не нашлось' : 'Клиентов пока нет — нажмите +'}>
         {list.map(x => (
-          <div className="item" key={x.id} role="button" tabIndex={0} onClick={() => setOpen(x.id)}>
+          <div className="item" key={x.id} role="button" tabIndex={0} onClick={() => open(x.id)}>
             <div className="grow"><b>{x.name}</b><small>{[fmtPhone(x.phone), ...new Set(procsOf(x).map(p => p.name))].filter(Boolean).join(' · ')}</small></div>
             {x.contra && <span className="badge red">!</span>}
             <span className="chev">›</span>
@@ -181,7 +198,7 @@ export function Clients() {
   )
 }
 
-function ClientCard({ c, d, onBack }: { c: Client; d: Data; onBack: () => void }) {
+function ClientCard({ c, d, onBack, backTo }: { c: Client; d: Data; onBack: () => void; backTo: string }) {
   const sheet = useSheet()
   const history = d.visits.filter(v => v.clientId === c.id).sort(byTime).reverse()
   const used = new Set(history.map(v => v.certNumber).filter(Boolean))
@@ -192,7 +209,7 @@ function ClientCard({ c, d, onBack }: { c: Client; d: Data; onBack: () => void }
 
   return (
     <>
-      <button className="link" onClick={onBack}>‹ Клиенты</button>
+      <button className="link" onClick={onBack}>‹ {backTo}</button>
       <Page title={c.name} action={<button className="link" onClick={() => sheet(<ClientForm client={c} />)}>Изменить</button>}>
         {c.contra && <div className="alert pre"><b>Противопоказания и аллергии</b><br />{c.contra}</div>}
         <div className="actions">
@@ -205,12 +222,13 @@ function ClientCard({ c, d, onBack }: { c: Client; d: Data; onBack: () => void }
         </div>
         {!c.max && c.phone && <p className="muted hint">MAX: номер скопируется — вставьте его в поиск. Или добавьте ссылку на профиль в «Изменить».</p>}
         <button className="btn big" onClick={() => sheet(<AppointmentForm client={c} />)}>{Icons.plus}Новый приём</button>
-        <Consents c={c} />
+        <Consents c={c} last={lastVisit} />
         <Photos key={c.id} c={c} />
         {lastVisit && (
           <Card title={'Последний приём · ' + fmtDate(lastVisit.date)}>
             {lastVisit.procs.map((p, i) => <div className="kv" key={i}><span>{p.name}</span><span>{p.prep || '—'}</span></div>)}
             {lastVisit.sum > 0 && <div className="kv"><span>Стоимость</span><b>{money(lastVisit.sum)}</b></div>}
+            <div className="pad"><button className="link" onClick={() => sheet(<VisitEdit client={c} date={lastVisit.date} />)}>Изменить приём</button></div>
           </Card>
         )}
         <div className="card top-gap">
@@ -226,9 +244,12 @@ function ClientCard({ c, d, onBack }: { c: Client; d: Data; onBack: () => void }
   )
 }
 
-function Consents({ c }: { c: Client }) {
+/** last — последний приём: кнопка отправки видна, пока на его процедуры нет подписанного согласия */
+function Consents({ c, last }: { c: Client; last?: { date: string; procs: Proc[] } }) {
   const sheet = useSheet()
   const list = c.consents ?? []
+  const names = last?.procs.map(p => p.name) ?? []
+  const need = names.length > 0 && !hasConsent(list, last!.date, names)
   async function paste() {
     let text = ''
     try { text = await navigator.clipboard.readText() } catch { /* не разрешили — вставят вручную */ }
@@ -236,7 +257,7 @@ function Consents({ c }: { c: Client }) {
     if (err) sheet(<ConsentPaste client={c} text={text} error={err} />)
   }
   const del = async (x: Consent) => {
-    if (!window.confirm(x.text ? `Удалить полученное согласие (${x.proc}, ${fmtDate(x.got!)}) навсегда?` : 'Убрать это согласие из карточки?')) return
+    if (!window.confirm(`Удалить полученное согласие (${x.proc}, ${fmtDate(x.got!)}) навсегда?`)) return
     const server = getServer()
     if (x.auto && server) try { await deleteLinks(server, [x.code]) } catch (e) { return window.alert('Согласие не удалено. ' + (e as Error).message) }
     // список берём свежий: пока шёл запрос, мог прийти другой ответ
@@ -254,13 +275,14 @@ function Consents({ c }: { c: Client }) {
               {!x.text && !x.auto && <button className="btn small" onClick={paste}>Вставить согласие</button>}
               <div className="between">
                 {x.text && <button className="link" onClick={() => sheet(<ConsentText c={c} x={x} />)}>Показать согласие</button>}
-                <button className="link danger" onClick={() => del(x)}>{x.text ? 'Удалить' : 'Убрать'}</button>
+                {x.text && <button className="link danger" onClick={() => del(x)}>Удалить</button>}
               </div>
             </div>
           ))}
         </div>
       )}
-      <button className="btn ghost" onClick={() => sheet(<ConsentForm client={c} />)}>Отправить согласие</button>
+      {need && <button className="btn ghost" onClick={() => sheet(<ConsentForm client={c} preset={names} day={last!.date} />)}>Отправить согласие</button>}
+      {!need && !list.length && <p className="muted hint top-gap">Отправляется вместе с приёмом: нажмите «Новый приём».</p>}
     </section>
   )
 }
@@ -273,14 +295,12 @@ const ConsentText = ({ c, x }: { c: Client; x: Consent }) => (
 )
 
 function HistorySheet({ c: initial, visits: initialVisits }: { c: Client; visits: Visit[] }) {
+  const sheet = useSheet()
   const d = useData() // свежие данные: после удаления список сразу обновится
   const c = d.cmap.get(initial.id) ?? initial
   const visits = d.clients.length ? d.visits.filter(v => v.clientId === c.id) : initialVisits
   const h = clientHistory(procsOf(c), visits, c.payments)
-  const del = async (date: string) => {
-    if (!window.confirm(`Удалить приём ${date ? 'за ' + fmtDate(date) : 'без даты'}? Процедуры и сумма за этот день будут удалены.`)) return
-    await db.clients.update(c.id, removeDay(procsOf(c), c.payments, date))
-  }
+  const del = (date: string) => deleteVisit(c, date, e => window.alert(e))
   return (
     <SheetFrame title={'История: ' + c.name}>
       {!h.length && <div className="empty">Приёмов пока нет</div>}
@@ -289,7 +309,10 @@ function HistorySheet({ c: initial, visits: initialVisits }: { c: Client; visits
           {x.procs.map((p, i) => <div className="kv" key={'p' + i}><span>{p.name}</span><span>{p.prep || '—'}</span></div>)}
           {x.visits.map(v => <div className="kv" key={v.id}><span>{v.service || 'Запись'} · {STATUS[v.status]}</span><span>{v.preps.join(', ') || '—'}</span></div>)}
           {x.sum > 0 && <div className="kv"><span>Стоимость за день</span><b>{money(x.sum)}</b></div>}
-          {(x.procs.length > 0 || x.sum > 0) && <button className="link danger pad" onClick={() => del(x.date)}>Удалить этот приём</button>}
+          {(x.procs.length > 0 || x.sum > 0) && <div className="between pad">
+            <button className="link" onClick={() => sheet(<VisitEdit client={c} date={x.date} />)}>Изменить приём</button>
+            <button className="link danger" onClick={() => del(x.date)}>Удалить этот приём</button>
+          </div>}
         </Card>
       ))}
     </SheetFrame>
@@ -459,6 +482,7 @@ function BackupSection({ d }: { d: Data }) {
       await db.visits.bulkAdd(b.visits); await db.certs.bulkAdd(b.certs)
       if (Array.isArray(b.recs)) { await db.recs.clear(); await db.recs.bulkAdd(b.recs) } // в старых копиях картинок нет — оставляем текущие
     })
+    localStorage.removeItem('visitDrafts') // черновики приёмов относились к прежним карточкам
     if (b.server?.url && b.server.key) setServer(b.server)
     setPreview(null)
     setMsg('Данные восстановлены из копии')

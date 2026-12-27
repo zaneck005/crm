@@ -1,4 +1,4 @@
-import type { Cert, Client, Photo, Proc, Rec, Service, Visit } from './db'
+import type { Cert, Client, Consent, Photo, Proc, Rec, Service, Visit } from './db'
 
 // ---------- даты (строки ГГГГ-ММ-ДД, местное время) ----------
 const pad = (n: number, w = 2) => String(n).padStart(w, '0')
@@ -25,9 +25,33 @@ export function clientHistory(procs: Proc[], visits: Visit[], payments: Record<s
 export function removeDay(procs: Proc[], payments: Record<string, number> = {}, date: string) {
   const { [date]: _, ...rest } = payments
   const left = procs.filter(p => (p.date ?? '') !== date)
-  const visitDate = [...left.map(p => p.date ?? ''), ...Object.keys(rest)].filter(Boolean).sort().pop() ?? ''
-  return { procedures: left, payments: rest, visitDate }
+  return { procedures: left, payments: rest, visitDate: lastDay(left, rest) }
 }
+const lastDay = (procs: Proc[], payments: Record<string, number>) =>
+  [...procs.map(p => p.date ?? ''), ...Object.keys(payments)].filter(Boolean).sort().pop() ?? ''
+
+/** Исправить приём за день date: новые процедуры, дата и сумма. Если на новую дату приём уже есть, они объединяются */
+export function editDay(procs: Proc[], payments: Record<string, number> = {}, date: string, to: { date: string; procs: Proc[]; sum: number }) {
+  const r = removeDay(procs, payments, date)
+  const procedures = [...r.procedures, ...to.procs.map(p => ({ ...p, date: to.date }))]
+  const sums = { ...r.payments }
+  if (to.date && to.sum > 0) sums[to.date] = (sums[to.date] ?? 0) + to.sum
+  return { procedures, payments: sums, visitDate: lastDay(procedures, sums) }
+}
+
+/** Чего не хватает в новом приёме: «препарат, стоимость» или ''. Коррекция бывает бесплатной, поэтому сумму для неё не спрашиваем */
+export function missing(procs: Proc[], sum: number) {
+  const noPrep = procs.filter(p => !p.prep).map(p => p.name)
+  const free = procs.length > 0 && procs.every(p => p.name.startsWith('Коррекция'))
+  return [
+    noPrep.length > 0 && 'препарат' + (procs.length > 1 ? ` (${[...new Set(noPrep)].join(', ')})` : ''),
+    !(sum > 0) && !free && 'стоимость',
+  ].filter(Boolean).join(', ')
+}
+
+/** Подписано ли согласие на все процедуры приёма. У согласий, отправленных отдельно от приёма, даты приёма нет: их берём за последние 30 дней до него */
+export const hasConsent = (list: Consent[], date: string, names: string[]) =>
+  names.every(n => list.some(x => x.text && x.proc.split(', ').includes(n) && (x.day ? x.day === date : x.sent >= addDays(date, -30))))
 
 // ---------- картинки-рекомендации ----------
 export type RecKind = 'botox' | 'lips' | 'bio' | 'lipo'
@@ -76,10 +100,21 @@ export function matchConsent(text: string, c: Client, all: Client[]): { index: n
   if ((text.match(/✅/g) ?? []).length !== 4) return { error: 'В согласии отмечены не все пункты' }
   return { index, text: text.trim() }
 }
-/** Имя для обращения: первое слово, а если это явная фамилия («Иванова Анна») — второе */
+const NAMES = new Set(`агата агния аида айгуль алевтина александра алена алеся алина алиса алла алсу альбина амина анастасия ангелина анжела анжелика анна антонина
+ анфиса ариана арина ася аэлита белла богдана валентина валерия варвара василиса венера вера вероника виктория виолетта владислава галина гульнара дана дарина дария
+ дарья диана дина ева евгения евдокия екатерина елена елизавета жанна зарина зинаида злата зоя изабелла илона инга инесса инна ирина камилла карина катя каролина кира
+ клавдия кристина ксения лада лариса лейла лиана лидия лилия лина линда лия любовь людмила майя маргарита марианна марина мария марта марьяна марья мила милана милена мирослава
+ надежда наиля наталия наталья настя ника нина нелли оксана олеся ольга полина раиса регина рената римма роза роксана руслана сабина светлана снежана софия софья стефания
+ таисия тамара татьяна таня ульяна фатима фаина эвелина элеонора элина элла эльвира эльмира эмилия эмма юлиана юлия юля яна ярослава
+ александр алексей анатолий андрей антон артем артур борис вадим валентин валерий василий виктор виталий владимир владислав вячеслав геннадий георгий глеб григорий даниил
+ денис дмитрий евгений егор иван игорь илья кирилл константин лев леонид максим марат марк михаил никита николай олег павел петр роман руслан сергей станислав степан тимур федор эдуард юрий ярослав`.split(/\s+/))
+const isName = (w: string) => NAMES.has(w.toLowerCase().replace(/ё/g, 'е'))
+const PATRONYMIC = /.(вна|ична|инична|вич|ьич)$/i
+const SURNAME = /.(ов|ев|ёв|ин|ын|ова|ева|ёва|ина|ына|ск(ий|ая)|цк(ий|ая)|ко|ук|юк|ян|дзе|швили|ых|их)$/i
+/** Имя для обращения, без фамилии и отчества, в каком бы порядке их ни записали. Записана одна фамилия — пусто */
 export function firstName(full: string) {
-  const [a = '', b] = full.trim().split(/\s+/)
-  return b && /.(ова|ева|ёва|ская|цкая)$/i.test(a) ? b : a
+  const w = full.trim().split(/\s+/).filter(x => !PATRONYMIC.test(x) || isName(x))
+  return w.find(isName) ?? w.find(x => !SURNAME.test(x)) ?? ''
 }
 /** Обращение на картинке: жирная часть и обычный текст за ней */
 export function greeting(kind: RecKind, name: string) {
@@ -152,10 +187,16 @@ export function fmtPhone(s: string) {
   if (p.length > 8) r += '-' + p.slice(8, 10)
   return r
 }
+const fold = (s: string) => s.toLowerCase().replace(/ё/g, 'е')
+/** Поиск по словам имени в любом порядке («е» и «ё» равны) или по части телефона, хоть с 8 в начале */
 export function matchClient(c: Client, q: string) {
-  const d = digits(q)
-  return c.name.toLowerCase().includes(q.trim().toLowerCase()) || (d.length >= 3 && c.phone.includes(d))
+  const words = fold(q).split(/\s+/).filter(Boolean), d = digits(q)
+  return words.every(w => fold(c.name).includes(w))
+    || (d.length >= 3 && !/\p{L}/u.test(q) && (c.phone.includes(d) || (d[0] === '8' && c.phone.startsWith('7' + d.slice(1)))))
 }
+/** Другой клиент с тем же полным телефоном */
+export const samePhone = (clients: Client[], phone: string, selfId?: number) =>
+  phone.length === 11 ? clients.find(c => c.phone === phone && c.id !== selfId) : undefined
 
 // ---------- сертификаты ----------
 /** «2026-1», «2026 0001», «2026/1» → «2026-0001» */

@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
-import { ALL_PREPS, db, PROCEDURES, procsOf, type Proc, type Cert, type Client, type Payment, type Service, type Status, type Visit } from './db'
-import { addMonths, certInfo, chatLink, consentLink, consentText, matchConsent, total, certProblem, firstName, fmtDate, fmtPhone, matchClient, normCert, REC_TITLE, recKinds, today, type RecKind } from './logic'
-import { createLink, deleteLinks, getServer, randomId } from './server'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { ALL_PREPS, db, PROCEDURES, procsOf, type Proc, type Cert, type Client, type Consent, type Payment, type Service, type Status, type Visit } from './db'
+import { addMonths, certInfo, chatLink, consentLink, consentText, matchConsent, missing, certProblem, editDay, firstName, fmtDate, fmtPhone, matchClient, normCert, REC_TITLE, recKinds, removeDay, samePhone, today, type RecKind } from './logic'
+import { createLink, deleteLinks, fetchSigned, getServer, randomId } from './server'
 import { drawRec, type RecImage } from './rec'
 import { CERT, Field, Icons, money, PAY, PhoneInput, shareImage, SheetFrame, STATUS, useData, useSheet } from './ui'
 
@@ -11,7 +11,7 @@ const ask = (q: string) => window.confirm(q)
 /** Видна, только когда выбрана процедура, для которой есть рекомендация, и указан препарат */
 function RecSend({ procs, clientName, phone }: { procs: Proc[]; clientName: string; phone: string }) {
   const kinds = recKinds(procs)
-  const [name, setName] = useState(() => firstName(clientName))
+  const name = firstName(clientName) // на картинке только имя, без фамилии
   const [imgs, setImgs] = useState<Partial<Record<RecKind, RecImage>>>({})
   const [sent, setSent] = useState<{ app: string; url: string; copied: boolean } | null>(null)
   const [err, setErr] = useState('')
@@ -44,7 +44,6 @@ function RecSend({ procs, clientName, phone }: { procs: Proc[]; clientName: stri
   if (!kinds.length) return null
   return (
     <div className="group">
-      <Field label="Имя на картинке с рекомендацией"><input value={name} onChange={e => setName(e.target.value)} /></Field>
       {err && <div className="note muted">{err}</div>}
       <div className="pad-all">
         {kinds.map(k => (
@@ -219,8 +218,7 @@ function ClientPicker({ clients, value, onPick, onNew }: { clients: Client[]; va
 }
 
 // ================= Процедуры (строки выбора) =================
-/** date задан — у каждой строки своя дата (форма «Изменить»); нет — даты ставит «Новый приём» */
-function ProcRows({ procs, onChange, date }: { procs: Proc[]; onChange: (p: Proc[]) => void; date?: string }) {
+function ProcRows({ procs, onChange }: { procs: Proc[]; onChange: (p: Proc[]) => void }) {
   const setAt = (i: number, p: Proc) => onChange(procs.map((x, j) => (j === i ? p : x)))
   return (
     <>
@@ -234,11 +232,10 @@ function ProcRows({ procs, onChange, date }: { procs: Proc[]; onChange: (p: Proc
             {p.prep && !PROCEDURES[p.name]?.includes(p.prep) && <option>{p.prep}</option>}
             {(PROCEDURES[p.name] ?? []).map(x => <option key={x}>{x}</option>)}
           </select>
-          <button className="link" aria-label="Убрать процедуру" onClick={() => onChange(procs.filter((_, j) => j !== i))}>✕</button>
-          {date && <input type="date" aria-label="Дата приёма" value={p.date ?? ''} onChange={e => setAt(i, { ...p, date: e.target.value })} />}
+          <button className="link proc-del" aria-label="Убрать процедуру" onClick={() => onChange(procs.filter((_, j) => j !== i))}>✕</button>
         </div>
       ))}
-      <button className="link pad" onClick={() => onChange([...procs, { name: Object.keys(PROCEDURES)[0], prep: '', ...(date && { date }) }])}>
+      <button className="link pad" onClick={() => onChange([...procs, { name: Object.keys(PROCEDURES)[0], prep: '' }])}>
         {procs.length ? '+ Добавить ещё процедуру' : '+ Добавить процедуру'}
       </button>
     </>
@@ -246,29 +243,72 @@ function ProcRows({ procs, onChange, date }: { procs: Proc[]; onChange: (p: Proc
 }
 
 // ================= Новый приём =================
+/** Начатый, но не сохранённый приём. Лежит в телефоне до конца дня: iPhone может закрыть приложение, пока открыт WhatsApp */
+interface VisitDraft { day: string; date: string; procs: Proc[]; sum: string }
+function readDrafts(): Record<string, VisitDraft> {
+  try {
+    return Object.fromEntries(Object.entries(JSON.parse(localStorage.visitDrafts) as Record<string, VisitDraft>).filter(([, x]) => x.day === today()))
+  } catch { return {} }
+}
+function keepDraft(clientId: number, x?: Omit<VisitDraft, 'day'>) {
+  const { [clientId]: _, ...rest } = readDrafts()
+  localStorage.visitDrafts = JSON.stringify(x ? { ...rest, [clientId]: { ...x, day: today() } } : rest)
+}
+
 export function AppointmentForm({ client }: { client: Client }) {
   const close = useSheet()
-  const [date, setDate] = useState(today())
-  const [procs, setProcs] = useState<Proc[]>([{ name: Object.keys(PROCEDURES)[0], prep: '' }])
-  const [sum, setSum] = useState('')
+  const [blank] = useState(() => ({ date: today(), procs: [{ name: Object.keys(PROCEDURES)[0], prep: '' }] as Proc[], sum: '' }))
+  const [draft] = useState<VisitDraft | undefined>(() => readDrafts()[client.id])
+  const [date, setDate] = useState(draft?.date ?? blank.date)
+  const [procs, setProcs] = useState<Proc[]>(draft?.procs ?? blank.procs)
+  const [sum, setSum] = useState(draft?.sum ?? '')
   const [err, setErr] = useState('')
+  const [again, setAgain] = useState<ReactNode>(null) // чего-то не хватает: кнопка «всё равно» для начатого действия
+  const dirty = JSON.stringify({ date, procs, sum }) !== JSON.stringify(blank)
   const had = client.payments?.[date] ?? 0
+  const link = useConsentLink(procs.map(p => p.name))
+  const busy = useRef(false)
 
-  async function save() {
-    if (!date) return setErr('Укажите дату')
-    if (!procs.length && !(+sum > 0)) return setErr('Добавьте процедуру или сумму')
-    const payments = { ...client.payments }
-    if (+sum > 0) payments[date] = had + +sum // второй приём в тот же день — суммы складываются
-    await db.clients.update(client.id, {
-      visitDate: date, payments,
-      procedures: [...procsOf(client), ...procs.map(p => ({ ...p, date }))],
+  useEffect(() => {
+    setAgain(null) // форму поправили — прежний вопрос уже не к месту
+    keepDraft(client.id, dirty ? { date, procs, sum } : undefined)
+  }, [date, procs, sum])
+
+  const lack = missing(procs, +sum + had)
+  /** Можно ли сохранять. Если чего-то не хватает, спрашиваем; anyway — кнопка, которая доведёт то же действие до конца */
+  function check(anyway: ReactNode) {
+    const e = !date ? 'Укажите дату' : !procs.length && !(+sum > 0) ? 'Добавьте процедуру или сумму' : ''
+    setErr(e)
+    setAgain(!e && lack ? anyway : null)
+    if (e || lack) scrollTop()
+    return !e && !lack
+  }
+  const trySave = () => { if (check(<button className="btn ghost" onClick={() => save()}>Всё равно сохранить</button>)) save() }
+  async function save(consent?: Consent) {
+    if (busy.current) return
+    busy.current = true
+    // данные берём свежие: пока форма открыта, мог прийти ответ на согласие
+    await db.clients.where('id').equals(client.id).modify(c => {
+      c.visitDate = date
+      if (+sum > 0) c.payments = { ...c.payments, [date]: (c.payments?.[date] ?? 0) + +sum } // второй приём в тот же день — суммы складываются
+      c.procedures = [...procsOf(c), ...procs.map(p => ({ ...p, date }))]
+      if (consent) c.consents = [...(c.consents ?? []), { ...consent, day: date }]
     })
+    keepDraft(client.id)
     close(null)
   }
 
   return (
-    <SheetFrame title="Новый приём" onSave={save}>
+    <SheetFrame title="Новый приём" onSave={trySave} dirty={dirty} onDiscard={() => keepDraft(client.id)}>
       {err && <div className="alert">{err}</div>}
+      {again && (
+        <div className="warn">
+          <b>Не указано: {lack}.</b>{lack.includes('стоимость') && ' Без суммы приём не попадёт в выручку.'}
+          <button className="btn" onClick={() => setAgain(null)}>Заполнить</button>
+          {again}
+        </div>
+      )}
+      {draft && !again && <p className="muted hint top-gap">Вы начали этот приём раньше, введённое сохранилось.</p>}
       <div className="who"><b>{client.name}</b><small>{fmtPhone(client.phone)}</small></div>
       {client.contra && <div className="alert">⚠ Противопоказания: {client.contra}</div>}
       <div className="group">
@@ -283,7 +323,8 @@ export function AppointmentForm({ client }: { client: Client }) {
         <Field label="Стоимость, ₽"><input className="sum" type="number" inputMode="numeric" placeholder="0" value={sum} onChange={e => setSum(e.target.value)} /></Field>
         {had > 0 && <div className="note muted">За этот день уже записано {money(had)} — новая сумма прибавится.</div>}
       </div>
-      <button className="btn" onClick={save}>Сохранить приём</button>
+      {link.proc && <ConsentSend link={link} phone={client.phone} check={check} onSend={save} wa="Сохранить и отправить согласие" other="Сохранить и отправить другим способом" />}
+      <button className={'btn' + (link.proc ? ' ghost' : '')} onClick={trySave}>{link.proc ? 'Сохранить без согласия' : 'Сохранить приём'}</button>
     </SheetFrame>
   )
 }
@@ -299,46 +340,83 @@ export function MyPhone({ onChange }: { onChange?: (phone: string) => void }) {
   )
 }
 
-export function ConsentForm({ client }: { client: Client }) {
-  const close = useSheet()
+const procLine = (names: string[]) => Object.keys(PROCEDURES).filter(p => names.includes(p)).join(', ') // в порядке списка — так же их покажет страница клиента
+const scrollTop = () => document.querySelector('.overlay')?.scrollTo(0, 0)
+
+/** Ссылка на согласие для выбранных процедур. Готовится заранее: iOS открывает WhatsApp и «Поделиться» только сразу по нажатию */
+function useConsentLink(names: string[], known?: Consent) {
   const [server] = useState(getServer)
-  const [names, setNames] = useState<string[]>([])
   const [phone, setPhone] = useState<string>(localStorage.myPhone ?? '')
-  const [code] = useState(() => server ? randomId(10) : [...crypto.getRandomValues(new Uint16Array(2))].map(n => String(n % 10000).padStart(4, '0')).join('-'))
+  const [fresh] = useState(() => server ? randomId(10) : [...crypto.getRandomValues(new Uint16Array(2))].map(n => String(n % 10000).padStart(4, '0')).join('-'))
   const [askPhone] = useState(!server && !chatLink('wa', phone))
   const all = Object.keys(PROCEDURES)
-  const picked = all.filter(p => names.includes(p)) // в порядке списка — так же их покажет страница клиента
-  const proc = picked.join(', ')
-  const text = consentText(server ? `${server.url}/${code}` : consentLink(new URL(import.meta.env.BASE_URL + 'consent', location.origin).href, picked.map(p => all.indexOf(p)), phone, code))
-  const chat = chatLink('wa', client.phone)
+  const proc = procLine(names)
+  const code = known?.proc === proc ? known.code : fresh // повторная отправка — та же ссылка
   const [saved, setSaved] = useState('') // для какой процедуры ссылка уже есть на сервере
   const [err, setErr] = useState('')
   const [attempt, setAttempt] = useState(0)
-  const ready = !!proc && (server ? saved === proc : !!chatLink('wa', phone))
 
-  // ссылка готовится заранее: iOS открывает WhatsApp и «Поделиться» только сразу по нажатию
   useEffect(() => {
+    setErr(''); setSaved('')
     if (!server || !proc) return
     let live = true
-    setErr('')
     const t = setTimeout(() => createLink(server, code, proc).then(
       () => { if (live) setSaved(proc) }, e => { if (live) setErr(e.message) }), 400)
     return () => { live = false; clearTimeout(t) }
   }, [server, code, proc, attempt])
 
-  async function sent() {
-    // данные берём свежие: карточку могли изменить, пока окно открыто
-    await db.clients.where('id').equals(client.id).modify(c => { c.consents = [...(c.consents ?? []), { code, proc, sent: today(), ...(server && { auto: true }) }] })
-    close(null)
+  return {
+    server, proc, err, askPhone, setPhone, retry: () => setAttempt(attempt + 1),
+    ready: !!proc && (server ? saved === proc : !!chatLink('wa', phone)),
+    text: consentText(server ? `${server.url}/${code}` : consentLink(new URL(import.meta.env.BASE_URL + 'consent', location.origin).href, all.flatMap((p, i) => names.includes(p) ? [i] : []), phone, code)),
+    consent: (): Consent => ({ code, proc, sent: today(), ...(server && { auto: true }) }),
   }
+}
+
+/** Кнопки отправки согласия. check — проверить форму до открытия WhatsApp, onSend — сохранить отметку об отправке.
+ *  В check передаётся кнопка «всё равно»: iOS открывает WhatsApp и «Поделиться» только прямо по нажатию, поэтому отправляет она сама */
+function ConsentSend({ link, phone, check = () => true, onSend, wa, other }: {
+  link: ReturnType<typeof useConsentLink>; phone: string; check?: (anyway: ReactNode) => boolean; onSend: (c: Consent) => void; wa: string; other: string
+}) {
+  const chat = chatLink('wa', phone)
+  const href = link.ready && chat ? chat + '?text=' + encodeURIComponent(link.text) : undefined
+  const anyway = 'Всё равно сохранить и отправить'
   async function share() {
-    try { await navigator.share({ text }) } catch { return } // закрыли меню — значит, не отправили
-    await sent()
+    try { await navigator.share({ text: link.text }) } catch { return } // закрыли меню — значит, не отправили
+    onSend(link.consent())
+  }
+  return (
+    <>
+      {link.err && <div className="alert">{link.err}<button className="link" onClick={link.retry}>Повторить</button></div>}
+      {link.askPhone && <div className="group"><MyPhone onChange={link.setPhone} /></div>}
+      {chat
+        ? <a className={'btn' + (link.ready ? '' : ' off')} aria-disabled={!link.ready} href={href}
+            target="_blank" rel="noreferrer" onClick={e => {
+              if (link.ready && check(<a className="btn ghost" href={href} target="_blank" rel="noreferrer" onClick={() => onSend(link.consent())}>{anyway}</a>)) onSend(link.consent())
+              else e.preventDefault()
+            }}>{wa}</a>
+        : <p className="muted hint top-gap">Чтобы отправить согласие в WhatsApp, укажите полный телефон клиента.</p>}
+      {'share' in navigator && <button className="btn ghost" disabled={!link.ready} onClick={() => { if (check(<button className="btn ghost" onClick={share}>{anyway}</button>)) share() }}>{other}</button>}
+    </>
+  )
+}
+
+export function ConsentForm({ client, preset = [], day, note }: { client: Client; preset?: string[]; day?: string; note?: ReactNode }) {
+  const close = useSheet()
+  const [names, setNames] = useState(preset)
+  const [known] = useState(() => (client.consents ?? []).filter(x => x.auto && !x.text && (x.day ?? day) === day).pop())
+  const link = useConsentLink(names, known)
+
+  async function sent(consent: Consent) {
+    // данные берём свежие: карточку могли изменить, пока окно открыто
+    await db.clients.where('id').equals(client.id).modify(c => { c.consents = [...(c.consents ?? []).filter(x => x.code !== consent.code), { ...consent, ...(day && { day }) }] })
+    close(null)
   }
 
   return (
     <SheetFrame title="Согласие">
       <div className="who"><b>{client.name}</b><small>{fmtPhone(client.phone)}</small></div>
+      {note && <div className="warn">{note}</div>}
       <div className="group">
         <span className="label pad">На какую процедуру</span>
         <div className="chips pad">
@@ -348,16 +426,95 @@ export function ConsentForm({ client }: { client: Client }) {
           ))}
         </div>
       </div>
-      {err && <div className="alert">{err}<button className="link" onClick={() => setAttempt(attempt + 1)}>Повторить</button></div>}
-      {askPhone && <div className="group"><MyPhone onChange={setPhone} /></div>}
-      {chat
-        ? <a className={'btn' + (ready ? '' : ' off')} aria-disabled={!ready} href={ready ? chat + '?text=' + encodeURIComponent(text) : undefined}
-            target="_blank" rel="noreferrer" onClick={() => { if (ready) sent() }}>Отправить в WhatsApp</a>
-        : <p className="muted hint top-gap">Чтобы отправить в WhatsApp, укажите полный телефон клиента в его карточке.</p>}
-      {'share' in navigator && <button className="btn ghost" disabled={!ready} onClick={share}>Отправить другим способом</button>}
-      <p className="muted hint top-gap">{server
+      <ConsentSend link={link} phone={client.phone} onSend={sent} wa="Отправить в WhatsApp" other="Отправить другим способом" />
+      <p className="muted hint top-gap">{link.server
         ? 'Клиент получит ссылку, отметит пункты и нажмёт «Отправить согласие». Отметка «Согласие получено» появится в карточке сама.'
         : 'Клиент получит ссылку, отметит пункты и пришлёт вам ответ в WhatsApp. Скопируйте его сообщение и нажмите в карточке «Вставить согласие».'}</p>
+    </SheetFrame>
+  )
+}
+
+// ================= Изменить приём =================
+/** Удалить приём за день вместе с неподписанным согласием на него. Возвращает false, если передумали или нет связи */
+export async function deleteVisit(client: Client, day: string, onError: (e: string) => void): Promise<boolean> {
+  const pending = day ? (client.consents ?? []).filter(x => !x.text && (x.day ?? x.sent) === day) : []
+  if (!ask(`Удалить приём ${day ? 'за ' + fmtDate(day) : 'без даты'}? Процедуры и сумма за этот день будут удалены.`
+    + (pending.length ? ' Неподписанное согласие тоже уберётся, ссылка у клиента перестанет открываться.' : ''))) return false
+  const server = getServer(), ids = pending.filter(x => x.auto).map(x => x.code)
+  let signed: Awaited<ReturnType<typeof fetchSigned>> = {}
+  if (server && ids.length) try {
+    signed = await fetchSigned(server, ids) // клиент мог подписать только что — такое согласие сохраняем
+    const drop = ids.filter(id => !signed[id])
+    if (drop.length) await deleteLinks(server, drop)
+  } catch (e) { onError('Приём не удалён. ' + (e as Error).message); return false }
+  await db.clients.where('id').equals(client.id).modify(c => {
+    Object.assign(c, removeDay(procsOf(c), c.payments, day))
+    for (const x of c.consents ?? []) if (!x.text && signed[x.code]) Object.assign(x, { got: signed[x.code].date, text: signed[x.code].text })
+    if (c.consents) c.consents = c.consents.filter(x => x.text || !pending.some(y => y.code === x.code))
+  })
+  return true
+}
+
+export function VisitEdit({ client, date: day }: { client: Client; date: string }) {
+  const close = useSheet()
+  const was = procsOf(client).filter(p => (p.date ?? '') === day)
+  const [date, setDate] = useState(day)
+  const [procs, setProcs] = useState<Proc[]>(was)
+  const [sum, setSum] = useState(String(client.payments?.[day] || ''))
+  const [err, setErr] = useState('')
+  const busy = useRef(false)
+  const [blank] = useState(() => JSON.stringify([date, procs, sum]))
+  const fail = (e: string) => { busy.current = false; setErr(e); scrollTop() }
+
+  async function save() {
+    if (busy.current) return
+    if (day && !date) return fail('Укажите дату')
+    if (!procs.length && !(date && +sum > 0)) return fail('Добавьте процедуру или сумму. Чтобы убрать приём, нажмите «Удалить приём».')
+    busy.current = true
+    const before = procLine(was.map(p => p.name)), after = procLine(procs.map(p => p.name))
+    const mine = (x: Consent) => x.proc === before && (x.day ?? x.sent) === day
+    let sent = before !== after && after ? (client.consents ?? []).filter(mine).pop() : undefined
+    let fixed = false
+    const server = getServer()
+    if (sent?.auto && !sent.text && server) {
+      try {
+        // клиент ещё не ответил — в уже отправленной ссылке меняем процедуру
+        if (!(await fetchSigned(server, [sent.code]))[sent.code]) { await createLink(server, sent.code, after); fixed = true }
+      } catch (e) { return fail('Приём не изменён. ' + (e as Error).message) }
+    }
+    await db.clients.where('id').equals(client.id).modify(c => {
+      Object.assign(c, editDay(procsOf(c), c.payments, day, { date, procs, sum: +sum }))
+      for (const x of c.consents ?? []) {
+        if (fixed && x.code === sent!.code) x.proc = after
+        if (x.day === day) x.day = date
+      }
+    })
+    close(sent && !fixed
+      ? <ConsentForm client={client} preset={procs.map(p => p.name)} day={date} note={<><b>Приём исправлен.</b> Прежнее согласие было на другую процедуру: {before}. Отправьте клиенту новое.</>} />
+      : null)
+  }
+  async function del() {
+    if (busy.current) return
+    busy.current = true
+    if (await deleteVisit(client, day, fail)) close(null); else busy.current = false
+  }
+
+  return (
+    <SheetFrame title="Изменить приём" onSave={save} dirty={JSON.stringify([date, procs, sum]) !== blank}>
+      {err && <div className="alert">{err}</div>}
+      <div className="who"><b>{client.name}</b><small>{fmtPhone(client.phone)}</small></div>
+      <div className="group">
+        <Field label="Дата приёма"><input type="date" value={date} onChange={e => setDate(e.target.value)} /></Field>
+      </div>
+      <div className="group">
+        <span className="label pad">Процедуры и препараты</span>
+        <ProcRows procs={procs} onChange={setProcs} />
+      </div>
+      {date && <div className="group">
+        <Field label="Стоимость, ₽"><input className="sum" type="number" inputMode="numeric" placeholder="0" value={sum} onChange={e => setSum(e.target.value)} /></Field>
+      </div>}
+      <button className="btn" onClick={save}>Сохранить</button>
+      <button className="btn danger" onClick={del}>Удалить приём</button>
     </SheetFrame>
   )
 }
@@ -396,23 +553,26 @@ export function ConsentPaste({ client, text: initial, error }: { client: Client;
 }
 
 // ================= Клиент =================
-export function ClientForm({ client }: { client?: Client }) {
+export function ClientForm({ client, onAdded }: { client?: Client; onAdded?: (id: number) => void }) {
   const close = useSheet()
   const [c, setC] = useState<Omit<Client, 'id'> & { id?: number }>(() => ({ name: '', visitDate: '', procedures: [], contra: '', ...client, phone: client?.phone || '7' }))
-  const procs = procsOf(c)
+  const [blank] = useState(() => JSON.stringify(c))
+  const twin = samePhone(useData().clients, c.phone, client?.id)
   const [err, setErr] = useState('')
   const set = (p: Partial<Client>) => setC(x => ({ ...x, ...p }))
-  const day = c.visitDate || today()
-  const setPay = (v: string) => {
-    const payments = { ...c.payments }
-    if (+v > 0) payments[day] = +v; else delete payments[day]
-    set({ visitDate: day, payments })
-  }
+
+  const busy = useRef(false)
 
   async function save() {
+    if (busy.current) return
     if (!c.name.trim()) return setErr('Введите имя')
-    await db.clients.put({ ...c, name: c.name.trim(), phone: c.phone === '7' ? '' : c.phone } as Client)
+    busy.current = true
+    const contacts = { name: c.name.trim(), phone: c.phone === '7' ? '' : c.phone, max: c.max, contra: c.contra }
+    // у существующего меняем только эти поля: пока форма открыта, мог прийти ответ на согласие
+    if (client) await db.clients.update(client.id, contacts)
+    const id = client?.id ?? await db.clients.add({ visitDate: '', procedures: [], ...contacts } as Omit<Client, 'id'>)
     close(null)
+    if (!client) onAdded?.(id as number) // сразу в карточку: процедуру и согласие добавляют там, в «Новом приёме»
   }
   async function del() {
     const visits = db.visits.where('clientId').equals(client!.id)
@@ -429,25 +589,22 @@ export function ClientForm({ client }: { client?: Client }) {
   }
 
   return (
-    <SheetFrame title={client ? 'Клиент' : 'Новый клиент'} onSave={save}>
+    <SheetFrame title={client ? 'Клиент' : 'Новый клиент'} onSave={save} dirty={JSON.stringify(c) !== blank}>
       {err && <div className="alert">{err}</div>}
       <div className="group">
         <Field label="Имя и фамилия"><input value={c.name} onChange={e => set({ name: e.target.value })} /></Field>
         <Field label="Телефон"><PhoneInput value={c.phone} onChange={phone => set({ phone })} /></Field>
+        {twin && <div className="twin">
+          Этот телефон уже есть у клиента <b>{twin.name}</b>.
+          {onAdded && <button className="link" onClick={() => { close(null); onAdded(twin.id) }}>Открыть карточку: {twin.name}</button>}
+        </div>}
         <Field label="Ссылка на профиль в MAX (если есть)"><input type="url" placeholder="https://max.ru/u/..." value={c.max ?? ''} onChange={e => set({ max: e.target.value.trim() })} /></Field>
-        <div className="row2">
-          <Field label="Дата приёма"><input type="date" value={c.visitDate ?? ''} onChange={e => set({ visitDate: e.target.value })} /></Field>
-          <Field label="Сумма за этот день, ₽"><input type="number" inputMode="numeric" value={c.payments?.[day] || ''} onChange={e => setPay(e.target.value)} /></Field>
-        </div>
-      </div>
-      <div className="group">
-        <span className="label pad">Процедуры</span>
-        <ProcRows procs={procs} onChange={procedures => set({ procedures })} date={c.visitDate || today()} />
       </div>
       <div className="group">
         <Field label="Противопоказания и аллергии"><textarea className="red" rows={3} value={c.contra} onChange={e => set({ contra: e.target.value })} /></Field>
       </div>
-      <div className="group"><div className="kv"><span>Итого за всё время</span><b>{money(total(Object.values(c.payments ?? {})))}</b></div></div>
+      {client && procsOf(client).length > 0 && <p className="muted hint">Процедуры, дата и сумма исправляются кнопкой «Изменить приём» в карточке и в истории приёмов.</p>}
+      {!client && <button className="btn" onClick={save}>Сохранить</button>}
       {client && <button className="btn danger" onClick={del}>Удалить клиента</button>}
     </SheetFrame>
   )
