@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type ChangeEvent, type ReactNode } f
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, procLabel, procsOf, type Cert, type Client, type Consent, type Proc, type Visit } from './db'
 import {
-  addDays, APP, certInfo, clientHistory, consentState, recKinds, certProblem, fmtDate, fmtDay, fmtPhone, matchClient,
+  addDays, agoLabel, APP, certInfo, clientHistory, consentState, recKinds, certProblem, fmtDate, fmtDay, fmtPhone, matchClient, noSum, visitsLabel,
   addMonths, dayRevenue, iso, total, nextCertNumber, normCert, parseBackup, photoOwner, today, type Backup, type CertState,
 } from './logic'
 import { AppointmentForm, CertForm, ClientForm, ConsentForm, ConsentPaste, askDelete, MyPhone, RecSend, RecSheet, saveConsent, ServiceForm, VisitEdit, VisitForm } from './forms'
@@ -171,14 +171,26 @@ function DaySheet({ date, rows }: { date: string; rows: { c: Client; sum: number
 const lastVisitOf = (c: Client) => clientHistory(procsOf(c), [], c.payments).find(x => x.date)
 const CONSENT = { signed: 'Согласие подписано', sent: 'Согласие отправлено, ждём ответа', none: 'Нет согласия' } as const
 
-function ClientRow({ c, onOpen }: { c: Client; onOpen: () => void }) {
-  const consent = consentState(c.consents, lastVisitOf(c))
+/** Телефон в строке виден только при поиске: по нему ищут и отличают тёзок */
+function ClientRow({ c, photos, showPhone, onOpen }: { c: Client; photos: boolean; showPhone: boolean; onOpen: () => void }) {
+  const history = clientHistory(procsOf(c), [], c.payments) // приёмы без даты — в конце, одной группой
+  const last = history[0]
+  const consent = consentState(c.consents, last?.date ? last : undefined)
+  const unpaid = !!last?.date && noSum(last.procs, last.sum)
   return (
     <div className="item" role="button" tabIndex={0} onClick={onOpen}>
       <div className="grow">
         <b>{c.name}</b>
-        <small>{[fmtPhone(c.phone), ...new Set(procsOf(c).map(p => p.name))].filter(Boolean).join(' · ')}</small>
+        {showPhone && c.phone && <small>{fmtPhone(c.phone)}</small>}
+        <small>{!last ? 'Приёмов ещё нет' : last.procs.map(procLabel).join(', ') || 'Процедура не указана'}</small>
+        {(last?.date || photos) && (
+          <small className="facts">
+            {last?.date && <span>{agoLabel(last.date)} · {visitsLabel(history.length)}</span>}
+            {photos && <span className="has-photo" role="img" aria-label="Есть фото">{Icons.camera}</span>}
+          </small>
+        )}
         {consent && consent !== 'signed' && <small className="no-consent">{CONSENT[consent]}</small>}
+        {unpaid && <small className="no-sum">Не указана сумма</small>}
       </div>
       {c.contra && <span className="badge red">!</span>}
       {/* без приёмов отметки нет, но место остаётся: отметки стоят ровным столбцом */}
@@ -196,6 +208,7 @@ export function Clients() {
   const [q, setQ] = useState('')
   const nav = useNav()
   const listY = useRef(0)
+  const withPhotos = new Set(useLiveQuery(() => db.photos.orderBy('clientId').uniqueKeys(), []))
   const c = nav.client ? d.cmap.get(nav.client) : undefined
   // карточка открывается с начала, а список — на том же месте, где его оставили
   useLayoutEffect(() => { scrollTo(0, c ? 0 : listY.current) }, [c?.id])
@@ -208,7 +221,7 @@ export function Clients() {
       <BackupWarn d={d} />
       <Search value={q} onChange={setQ} placeholder="Имя или телефон" />
       <Card empty={d.clients.length ? 'Никого не нашлось' : 'Клиентов пока нет — нажмите +'}>
-        {list.map(x => <ClientRow key={x.id} c={x} onOpen={() => open(x.id)} />)}
+        {list.map(x => <ClientRow key={x.id} c={x} photos={withPhotos.has(x.id)} showPhone={!!q.trim()} onOpen={() => open(x.id)} />)}
       </Card>
     </Page>
   )
