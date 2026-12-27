@@ -10,8 +10,9 @@ export type Payment = 'cash' | 'card' | 'transfer' | 'cert'
 export interface Client { id: number; name: string; phone: string; visitDate?: string; max?: string; payments?: Record<string, number>; procedures?: (Proc | string)[]; contra: string; consents?: Consent[] }
 /** Согласие на процедуру. sent, got — даты отправки ссылки и получения ответа (ГГГГ-ММ-ДД); code связывает ответ с клиентом;
  *  text — полученное согласие целиком, после сохранения не меняется; auto — ответ приходит сам через сервер, code — его адрес;
- *  day — дата приёма, вместе с которым отправлено (если отправляли из формы приёма) */
-export interface Consent { code: string; proc: string; sent: string; got?: string; text?: string; auto?: boolean; day?: string }
+ *  day — дата приёма, вместе с которым отправлено (если отправляли из формы приёма);
+ *  skip — не согласие, а решение администратора: на процедуры proc в день day согласие не нужно (например, есть на бумаге) */
+export interface Consent { code: string; proc: string; sent: string; got?: string; text?: string; auto?: boolean; day?: string; skip?: boolean }
 /** date — дата приёма (ГГГГ-ММ-ДД); у старых записей может не быть */
 export interface Proc { name: string; prep: string; date?: string }
 

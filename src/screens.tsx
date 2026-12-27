@@ -169,13 +169,14 @@ function DaySheet({ date, rows }: { date: string; rows: { c: Client; sum: number
 
 // ================= Клиенты =================
 const lastVisitOf = (c: Client) => clientHistory(procsOf(c), [], c.payments).find(x => x.date)
-const CONSENT = { signed: 'Согласие подписано', sent: 'Согласие отправлено, ждём ответа', none: 'Нет согласия' } as const
+const CONSENT = { signed: 'Согласие подписано', skip: '', sent: 'Согласие отправлено, ждём ответа', none: 'Нет согласия' } as const
 
 /** Телефон в строке виден только при поиске: по нему ищут и отличают тёзок */
 function ClientRow({ c, photos, showPhone, onOpen }: { c: Client; photos: boolean; showPhone: boolean; onOpen: () => void }) {
   const history = clientHistory(procsOf(c), [], c.payments) // приёмы без даты — в конце, одной группой
   const last = history[0]
-  const consent = consentState(c.consents, last?.date ? last : undefined)
+  const state = consentState(c.consents, last?.date ? last : undefined)
+  const consent = state === 'skip' ? undefined : state // согласие не нужно — отметки нет
   // что нужно сделать — одним блоком внизу строки
   const todo = [consent && consent !== 'signed' && CONSENT[consent], last?.date && noSum(last.procs, last.sum) && 'Не указана сумма'].filter(Boolean).join(' · ')
   return (
@@ -302,12 +303,21 @@ function Consents({ c, last }: { c: Client; last?: { date: string; procs: Proc[]
     // список берём свежий: пока шёл запрос, мог прийти другой ответ
     await db.clients.where('id').equals(c.id).modify(y => { y.consents = (y.consents ?? []).filter(z => z.code !== x.code) })
   }
+  const skip = () => db.clients.where('id').equals(c.id).modify(y => {
+    y.consents = [...(y.consents ?? []), { code: 'skip-' + Date.now(), proc: names.join(', '), sent: today(), day: last!.date, skip: true }]
+  })
+  const unskip = (x: Consent) => db.clients.where('id').equals(c.id).modify(y => { y.consents = (y.consents ?? []).filter(z => z.code !== x.code) })
   return (
     <section>
       <h2>Согласие на процедуру</h2>
       {list.length > 0 && (
         <div className="card">
-          {[...list].reverse().map(x => (
+          {[...list].reverse().map(x => x.skip ? (
+            <div className="consent" key={x.code}>
+              <b>{x.proc}</b>
+              <div className="between"><span className="muted">Приём {fmtDate(x.day!)}: согласие не нужно</span><button className="link" onClick={() => unskip(x)}>Вернуть</button></div>
+            </div>
+          ) : (
             <div className="consent" key={x.code}>
               <b>{x.proc}</b>
               <div><span className={'badge' + (x.text ? ' came' : '')}>{x.text ? 'Согласие получено ' + fmtDate(x.got!) : `Отправлено ${fmtDate(x.sent)}, ждём ответа`}</span></div>
@@ -320,7 +330,11 @@ function Consents({ c, last }: { c: Client; last?: { date: string; procs: Proc[]
           ))}
         </div>
       )}
-      {need && <button className="btn ghost" onClick={() => sheet(<ConsentForm client={c} preset={names} day={last!.date} />)}>Отправить согласие</button>}
+      {need && <>
+        <p className="muted hint top-gap">Нет подписанного согласия на приём {fmtDate(last!.date)}: {names.join(', ')}.</p>
+        <button className="btn ghost" onClick={() => sheet(<ConsentForm client={c} preset={names} day={last!.date} />)}>Отправить согласие</button>
+        <button className="link pad" onClick={skip}>Согласие не нужно или есть на бумаге</button>
+      </>}
       {!need && !list.length && <p className="muted hint top-gap">Отправляется вместе с приёмом: нажмите «Новый приём».</p>}
     </section>
   )

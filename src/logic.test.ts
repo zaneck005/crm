@@ -167,6 +167,11 @@ test('отметка согласия в списке клиентов — по 
   assert.equal(consentState(undefined, last), 'none')
   assert.equal(consentState([sent], last), 'sent')
   assert.equal(consentState([sent, signed], last), 'signed')
+  const skip = { ...sent, code: 'skip-1', skip: true }
+  assert.equal(consentState([sent, skip], last), 'skip') // администратор отметил, что согласие не нужно
+  assert.equal(consentState([skip, signed], last), 'signed')
+  assert.equal(consentState([skip], { ...last, date: '2026-12-27' }), 'none') // на новый приём решение не переносится
+  assert.equal(consentState([skip], { ...last, procs: [{ name: 'Ботокс', prep: '' }] }), 'none') // процедуру поменяли
   assert.equal(consentState([{ ...signed, proc: 'Губы' }], last), 'none') // на вторую процедуру согласия нет
   assert.equal(consentState([{ ...signed, proc: 'Губы' }, { ...sent, proc: 'Био' }], last), 'sent')
   assert.equal(consentState([{ ...signed, day: '2026-06-01', sent: '2026-06-01' }], last), 'none') // подписано за прошлый приём
