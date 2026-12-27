@@ -70,6 +70,12 @@ export function consentState(list: Consent[] = [], last?: { date: string; procs:
   if (covers(list.filter(x => x.text || x.skip), last.date, names)) return 'skip'
   return covers(list, last.date, names) ? 'sent' : 'none'
 }
+/** Почему отметка красная: missing — процедуры приёма без согласия; other — подписанное в день приёма на то, чего в приёме нет (процедуру поменяли или убрали) */
+export function consentGap(list: Consent[] = [], last: { date: string; procs: Proc[] }) {
+  const names = [...new Set(last.procs.map(p => p.name))], done = list.filter(x => x.text || x.skip)
+  const signed = list.filter(x => x.text && (x.day ?? x.sent) === last.date).flatMap(x => x.proc.split(', '))
+  return { missing: names.filter(n => !covers(done, last.date, [n])), other: [...new Set(signed)].filter(n => !names.includes(n)) }
+}
 
 // ---------- картинки-рекомендации ----------
 export type RecKind = 'botox' | 'lips' | 'bio' | 'lipo'
