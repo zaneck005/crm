@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { certInfo, certProblem, chatLink, clientHistory, consentLink, matchConsent, dayRevenue, recKinds, editDay, hasConsent, matchClient, missing, samePhone, removeDay, fmtPhone, total, nextCertNumber, normCert, normPhone, parseBackup, photoHeader, photoOwner, photoSets } from './logic.ts'
+import { certInfo, certProblem, chatLink, clientHistory, consentLink, matchConsent, dayRevenue, recKinds, editDay, consentState, hasConsent, matchClient, missing, samePhone, removeDay, fmtPhone, total, nextCertNumber, normCert, normPhone, parseBackup, photoHeader, photoOwner, photoSets } from './logic.ts'
 import type { Cert, Client, Photo, Visit } from './db'
 
 const cert: Cert = { id: 1, number: '2026-0001', owner: 'Ольга', phone: '79990000000', service: 'Чистка', amount: 3000, issued: '2026-01-01', expires: '2099-12-31', buyer: '', notes: '' }
@@ -157,6 +157,19 @@ test('кнопка «Отправить согласие»: есть ли под
   assert.equal(hasConsent([{ ...x, text: undefined }], '2026-02-01', ['Губы']), false)
   assert.equal(hasConsent([{ ...x, day: undefined }], '2026-02-10', ['Губы']), true)
   assert.equal(hasConsent([{ ...x, proc: 'Коррекция губ' }], '2026-02-01', ['Губы']), false)
+})
+
+test('отметка согласия в списке клиентов — по последнему приёму', () => {
+  const last = { date: '2026-12-20', procs: [{ name: 'Губы', prep: 'Стилаж' }, { name: 'Био', prep: '' }] }
+  const sent = { code: '1', proc: 'Губы, Био', sent: '2026-12-20', day: '2026-12-20' }, signed = { ...sent, got: '2026-12-20', text: 'да' }
+  assert.equal(consentState([], undefined), undefined) // приёмов ещё нет
+  assert.equal(consentState([], { date: '2026-12-20', procs: [] }), undefined) // только сумма
+  assert.equal(consentState(undefined, last), 'none')
+  assert.equal(consentState([sent], last), 'sent')
+  assert.equal(consentState([sent, signed], last), 'signed')
+  assert.equal(consentState([{ ...signed, proc: 'Губы' }], last), 'none') // на вторую процедуру согласия нет
+  assert.equal(consentState([{ ...signed, proc: 'Губы' }, { ...sent, proc: 'Био' }], last), 'sent')
+  assert.equal(consentState([{ ...signed, day: '2026-06-01', sent: '2026-06-01' }], last), 'none') // подписано за прошлый приём
 })
 
 test('чего не хватает в новом приёме', () => {

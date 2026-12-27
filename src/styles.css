@@ -45,6 +45,12 @@ p { margin: 0 0 10px; line-height: 1.45; }
 .badge.came, .badge.used { background: var(--green-soft); color: var(--green); }
 .badge.cancelled, .badge.noshow, .badge.expired { background: #efeeee; color: #7a7375; }
 .badge.red { background: var(--red); color: #fff; }
+/* согласие в списке клиентов: светлый кружок со значком, чтобы не путать с красным «!» противопоказаний */
+.mark { flex: none; display: flex; width: 28px; height: 28px; padding: 4px; border-radius: 50%; }
+.mark svg { width: 100%; height: 100%; stroke-width: 3; }
+.mark.yes { background: var(--green); color: #fff; }
+.mark.no { background: var(--red-soft); color: var(--red); box-shadow: inset 0 0 0 1.5px var(--red); }
+.grow small.no-consent { color: var(--red); }
 
 /* кнопки */
 .btn { appearance: none; border: 0; display: flex; align-items: center; justify-content: center; width: 100%; min-height: 50px; margin-top: 10px;

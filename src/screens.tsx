@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type ChangeEvent, type ReactNode } f
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, procLabel, procsOf, type Cert, type Client, type Consent, type Proc, type Visit } from './db'
 import {
-  addDays, APP, certInfo, clientHistory, hasConsent, recKinds, certProblem, fmtDate, fmtDay, fmtPhone, matchClient,
+  addDays, APP, certInfo, clientHistory, consentState, recKinds, certProblem, fmtDate, fmtDay, fmtPhone, matchClient,
   addMonths, dayRevenue, iso, total, nextCertNumber, normCert, parseBackup, photoOwner, today, type Backup, type CertState,
 } from './logic'
 import { AppointmentForm, CertForm, ClientForm, ConsentForm, ConsentPaste, askDelete, MyPhone, RecSend, RecSheet, saveConsent, ServiceForm, VisitEdit, VisitForm } from './forms'
@@ -168,6 +168,28 @@ function DaySheet({ date, rows }: { date: string; rows: { c: Client; sum: number
 }
 
 // ================= Клиенты =================
+const lastVisitOf = (c: Client) => clientHistory(procsOf(c), [], c.payments).find(x => x.date)
+const CONSENT = { signed: 'Согласие подписано', sent: 'Согласие отправлено, ждём ответа', none: 'Нет согласия' } as const
+
+function ClientRow({ c, onOpen }: { c: Client; onOpen: () => void }) {
+  const consent = consentState(c.consents, lastVisitOf(c))
+  return (
+    <div className="item" role="button" tabIndex={0} onClick={onOpen}>
+      <div className="grow">
+        <b>{c.name}</b>
+        <small>{[fmtPhone(c.phone), ...new Set(procsOf(c).map(p => p.name))].filter(Boolean).join(' · ')}</small>
+        {consent && consent !== 'signed' && <small className="no-consent">{CONSENT[consent]}</small>}
+      </div>
+      {c.contra && <span className="badge red">!</span>}
+      {/* без приёмов отметки нет, но место остаётся: отметки стоят ровным столбцом */}
+      <span className={'mark' + (consent === 'signed' ? ' yes' : consent ? ' no' : '')} {...(consent && { role: 'img', 'aria-label': CONSENT[consent] })}>
+        {consent && (consent === 'signed' ? Icons.check : Icons.cross)}
+      </span>
+      <span className="chev">›</span>
+    </div>
+  )
+}
+
 export function Clients() {
   const d = useData()
   const sheet = useSheet()
@@ -186,13 +208,7 @@ export function Clients() {
       <BackupWarn d={d} />
       <Search value={q} onChange={setQ} placeholder="Имя или телефон" />
       <Card empty={d.clients.length ? 'Никого не нашлось' : 'Клиентов пока нет — нажмите +'}>
-        {list.map(x => (
-          <div className="item" key={x.id} role="button" tabIndex={0} onClick={() => open(x.id)}>
-            <div className="grow"><b>{x.name}</b><small>{[fmtPhone(x.phone), ...new Set(procsOf(x).map(p => p.name))].filter(Boolean).join(' · ')}</small></div>
-            {x.contra && <span className="badge red">!</span>}
-            <span className="chev">›</span>
-          </div>
-        ))}
+        {list.map(x => <ClientRow key={x.id} c={x} onOpen={() => open(x.id)} />)}
       </Card>
     </Page>
   )
@@ -204,7 +220,7 @@ function ClientCard({ c, d, onBack, backTo }: { c: Client; d: Data; onBack: () =
   const used = new Set(history.map(v => v.certNumber).filter(Boolean))
   const certs = d.certs.filter(x => (c.phone && x.phone === c.phone) || used.has(x.number))
   const spent = total(Object.values(c.payments ?? {}))
-  const lastVisit = clientHistory(procsOf(c), [], c.payments).find(x => x.date)
+  const lastVisit = lastVisitOf(c)
   const kv = (k: string, v: string) => v && <div className="kv"><span>{k}</span><span>{v}</span></div>
 
   return (
@@ -257,7 +273,8 @@ function Consents({ c, last }: { c: Client; last?: { date: string; procs: Proc[]
   const sheet = useSheet()
   const list = c.consents ?? []
   const names = last?.procs.map(p => p.name) ?? []
-  const need = names.length > 0 && !hasConsent(list, last!.date, names)
+  const state = consentState(list, last)
+  const need = state === 'sent' || state === 'none'
   async function paste() {
     let text = ''
     try { text = await navigator.clipboard.readText() } catch { /* не разрешили — вставят вручную */ }

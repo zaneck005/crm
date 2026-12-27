@@ -50,8 +50,16 @@ export function missing(procs: Proc[], sum: number) {
 }
 
 /** Подписано ли согласие на все процедуры приёма. У согласий, отправленных отдельно от приёма, даты приёма нет: их берём за последние 30 дней до него */
-export const hasConsent = (list: Consent[], date: string, names: string[]) =>
-  names.every(n => list.some(x => x.text && x.proc.split(', ').includes(n) && (x.day ? x.day === date : x.sent >= addDays(date, -30))))
+export const hasConsent = (list: Consent[], date: string, names: string[]) => covers(list.filter(x => x.text), date, names)
+const covers = (list: Consent[], date: string, names: string[]) =>
+  names.every(n => list.some(x => x.proc.split(', ').includes(n) && (x.day ? x.day === date : x.sent >= addDays(date, -30))))
+
+/** Согласие на последний приём: signed — подписано, sent — отправлено и ждём ответа, none — нет; undefined — процедур в приёме нет, спрашивать не о чем */
+export function consentState(list: Consent[] = [], last?: { date: string; procs: Proc[] }): 'signed' | 'sent' | 'none' | undefined {
+  if (!last?.procs.length) return undefined
+  const names = last.procs.map(p => p.name)
+  return hasConsent(list, last.date, names) ? 'signed' : covers(list, last.date, names) ? 'sent' : 'none'
+}
 
 // ---------- картинки-рекомендации ----------
 export type RecKind = 'botox' | 'lips' | 'bio' | 'lipo'
