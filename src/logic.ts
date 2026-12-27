@@ -39,6 +39,16 @@ export function editDay(procs: Proc[], payments: Record<string, number> = {}, da
   return { procedures, payments: sums, visitDate: lastDay(procedures, sums) }
 }
 
+/** Чего не хватает в новом приёме: «препарат, стоимость» или ''. Коррекция бывает бесплатной, поэтому сумму для неё не спрашиваем */
+export function missing(procs: Proc[], sum: number) {
+  const noPrep = procs.filter(p => !p.prep).map(p => p.name)
+  const free = procs.length > 0 && procs.every(p => p.name.startsWith('Коррекция'))
+  return [
+    noPrep.length > 0 && 'препарат' + (procs.length > 1 ? ` (${[...new Set(noPrep)].join(', ')})` : ''),
+    !(sum > 0) && !free && 'стоимость',
+  ].filter(Boolean).join(', ')
+}
+
 /** Подписано ли согласие на все процедуры приёма. У согласий, отправленных отдельно от приёма, даты приёма нет: их берём за последние 30 дней до него */
 export const hasConsent = (list: Consent[], date: string, names: string[]) =>
   names.every(n => list.some(x => x.text && x.proc.split(', ').includes(n) && (x.day ? x.day === date : x.sent >= addDays(date, -30))))

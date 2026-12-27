@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { certInfo, certProblem, chatLink, clientHistory, consentLink, matchConsent, dayRevenue, firstName, flowWords, greeting, recKinds, editDay, hasConsent, removeDay, fmtPhone, total, nextCertNumber, normCert, normPhone, parseBackup, photoHeader, photoOwner, photoSets } from './logic.ts'
+import { certInfo, certProblem, chatLink, clientHistory, consentLink, matchConsent, dayRevenue, firstName, flowWords, greeting, recKinds, editDay, hasConsent, missing, removeDay, fmtPhone, total, nextCertNumber, normCert, normPhone, parseBackup, photoHeader, photoOwner, photoSets } from './logic.ts'
 import type { Cert, Client, Photo, Visit } from './db'
 
 const cert: Cert = { id: 1, number: '2026-0001', owner: 'Ольга', phone: '79990000000', service: 'Чистка', amount: 3000, issued: '2026-01-01', expires: '2099-12-31', buyer: '', notes: '' }
@@ -167,4 +167,14 @@ test('кнопка «Отправить согласие»: есть ли под
   assert.equal(hasConsent([{ ...x, text: undefined }], '2026-02-01', ['Губы']), false)
   assert.equal(hasConsent([{ ...x, day: undefined }], '2026-02-10', ['Губы']), true)
   assert.equal(hasConsent([{ ...x, proc: 'Коррекция губ' }], '2026-02-01', ['Губы']), false)
+})
+
+test('чего не хватает в новом приёме', () => {
+  const p = (name: string, prep = '') => ({ name, prep })
+  assert.equal(missing([p('Ботокс')], 0), 'препарат, стоимость')
+  assert.equal(missing([p('Ботокс', 'Релатокс')], 5000), '')
+  assert.equal(missing([p('Ботокс', 'Релатокс'), p('Губы')], 5000), 'препарат (Губы)')
+  assert.equal(missing([p('Коррекция ботокс', 'Релатокс')], 0), '') // коррекция бывает бесплатной
+  assert.equal(missing([p('Коррекция ботокс', 'Релатокс'), p('Губы', 'Стилаж')], 0), 'стоимость')
+  assert.equal(missing([], 3000), '')
 })

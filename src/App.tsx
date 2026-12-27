@@ -59,10 +59,12 @@ function Main() {
     return () => document.removeEventListener('visibilitychange', f)
   }, [])
 
-  if (locked) return <Lock onOk={() => setLocked(false)} />
   const Screen = TABS[tab][1]
   return (
     <SheetCtx.Provider value={setSheet}>
+      {locked && <Lock onOk={() => setLocked(false)} />}
+      {/* под PIN экран прячется, а не закрывается: начатое в форме остаётся на месте */}
+      <div hidden={locked}>
       {needRefresh && (
         <div className="update">Доступна новая версия<button onClick={() => updateServiceWorker(true)}>Обновить</button></div>
       )}
@@ -73,6 +75,7 @@ function Main() {
         ))}
       </nav>
       {sheet && <div className="overlay">{sheet}</div>}
+      </div>
     </SheetCtx.Provider>
   )
 }

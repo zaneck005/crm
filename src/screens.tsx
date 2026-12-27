@@ -465,6 +465,7 @@ function BackupSection({ d }: { d: Data }) {
       await db.visits.bulkAdd(b.visits); await db.certs.bulkAdd(b.certs)
       if (Array.isArray(b.recs)) { await db.recs.clear(); await db.recs.bulkAdd(b.recs) } // в старых копиях картинок нет — оставляем текущие
     })
+    localStorage.removeItem('visitDrafts') // черновики приёмов относились к прежним карточкам
     if (b.server?.url && b.server.key) setServer(b.server)
     setPreview(null)
     setMsg('Данные восстановлены из копии')
