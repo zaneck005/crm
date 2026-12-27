@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { certInfo, certProblem, chatLink, clientHistory, consentLink, matchConsent, dayRevenue, firstName, flowWords, greeting, recKinds, editDay, hasConsent, missing, removeDay, fmtPhone, total, nextCertNumber, normCert, normPhone, parseBackup, photoHeader, photoOwner, photoSets } from './logic.ts'
+import { certInfo, certProblem, chatLink, clientHistory, consentLink, matchConsent, dayRevenue, firstName, flowWords, greeting, recKinds, editDay, hasConsent, matchClient, missing, samePhone, removeDay, fmtPhone, total, nextCertNumber, normCert, normPhone, parseBackup, photoHeader, photoOwner, photoSets } from './logic.ts'
 import type { Cert, Client, Photo, Visit } from './db'
 
 const cert: Cert = { id: 1, number: '2026-0001', owner: 'Ольга', phone: '79990000000', service: 'Чистка', amount: 3000, issued: '2026-01-01', expires: '2099-12-31', buyer: '', notes: '' }
@@ -177,4 +177,13 @@ test('чего не хватает в новом приёме', () => {
   assert.equal(missing([p('Коррекция ботокс', 'Релатокс')], 0), '') // коррекция бывает бесплатной
   assert.equal(missing([p('Коррекция ботокс', 'Релатокс'), p('Губы', 'Стилаж')], 0), 'стоимость')
   assert.equal(missing([], 3000), '')
+})
+
+test('поиск клиента и одинаковые телефоны', () => {
+  const c = { id: 1, name: 'Алёна Берёзкина', phone: '79000001001' } as Client
+  for (const q of ['алена', 'Березкина Алёна', 'берез ал', '1001', '8900000', '+7 (900) 000-10', '8 (900) 000-10-01']) assert.ok(matchClient(c, q), q)
+  for (const q of ['анна', 'Алёна Иванова', '1002', '8901']) assert.ok(!matchClient(c, q), q)
+  assert.equal(samePhone([c], '79000001001')?.id, 1)
+  assert.equal(samePhone([c], '79000001001', 1), undefined) // сам себе не двойник
+  assert.equal(samePhone([{ ...c, phone: '7' }], '7'), undefined)
 })

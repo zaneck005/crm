@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ALL_PREPS, db, PROCEDURES, procsOf, type Proc, type Cert, type Client, type Consent, type Payment, type Service, type Status, type Visit } from './db'
-import { addMonths, certInfo, chatLink, consentLink, consentText, matchConsent, missing, certProblem, editDay, firstName, fmtDate, fmtPhone, matchClient, normCert, REC_TITLE, recKinds, removeDay, today, type RecKind } from './logic'
+import { addMonths, certInfo, chatLink, consentLink, consentText, matchConsent, missing, certProblem, editDay, firstName, fmtDate, fmtPhone, matchClient, normCert, REC_TITLE, recKinds, removeDay, samePhone, today, type RecKind } from './logic'
 import { createLink, deleteLinks, fetchSigned, getServer, randomId } from './server'
 import { drawRec, type RecImage } from './rec'
 import { CERT, Field, Icons, money, PAY, PhoneInput, shareImage, SheetFrame, STATUS, useData, useSheet } from './ui'
@@ -232,7 +232,7 @@ function ProcRows({ procs, onChange }: { procs: Proc[]; onChange: (p: Proc[]) =>
             {p.prep && !PROCEDURES[p.name]?.includes(p.prep) && <option>{p.prep}</option>}
             {(PROCEDURES[p.name] ?? []).map(x => <option key={x}>{x}</option>)}
           </select>
-          <button className="link" aria-label="Убрать процедуру" onClick={() => onChange(procs.filter((_, j) => j !== i))}>✕</button>
+          <button className="link proc-del" aria-label="Убрать процедуру" onClick={() => onChange(procs.filter((_, j) => j !== i))}>✕</button>
         </div>
       ))}
       <button className="link pad" onClick={() => onChange([...procs, { name: Object.keys(PROCEDURES)[0], prep: '' }])}>
@@ -557,6 +557,7 @@ export function ClientForm({ client, onAdded }: { client?: Client; onAdded?: (id
   const close = useSheet()
   const [c, setC] = useState<Omit<Client, 'id'> & { id?: number }>(() => ({ name: '', visitDate: '', procedures: [], contra: '', ...client, phone: client?.phone || '7' }))
   const [blank] = useState(() => JSON.stringify(c))
+  const twin = samePhone(useData().clients, c.phone, client?.id)
   const [err, setErr] = useState('')
   const set = (p: Partial<Client>) => setC(x => ({ ...x, ...p }))
 
@@ -593,6 +594,10 @@ export function ClientForm({ client, onAdded }: { client?: Client; onAdded?: (id
       <div className="group">
         <Field label="Имя и фамилия"><input value={c.name} onChange={e => set({ name: e.target.value })} /></Field>
         <Field label="Телефон"><PhoneInput value={c.phone} onChange={phone => set({ phone })} /></Field>
+        {twin && <div className="twin">
+          Этот телефон уже есть у клиента <b>{twin.name}</b>.
+          {onAdded && <button className="link" onClick={() => { close(null); onAdded(twin.id) }}>Открыть карточку: {twin.name}</button>}
+        </div>}
         <Field label="Ссылка на профиль в MAX (если есть)"><input type="url" placeholder="https://max.ru/u/..." value={c.max ?? ''} onChange={e => set({ max: e.target.value.trim() })} /></Field>
       </div>
       <div className="group">

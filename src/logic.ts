@@ -187,10 +187,16 @@ export function fmtPhone(s: string) {
   if (p.length > 8) r += '-' + p.slice(8, 10)
   return r
 }
+const fold = (s: string) => s.toLowerCase().replace(/ё/g, 'е')
+/** Поиск по словам имени в любом порядке («е» и «ё» равны) или по части телефона, хоть с 8 в начале */
 export function matchClient(c: Client, q: string) {
-  const d = digits(q)
-  return c.name.toLowerCase().includes(q.trim().toLowerCase()) || (d.length >= 3 && c.phone.includes(d))
+  const words = fold(q).split(/\s+/).filter(Boolean), d = digits(q)
+  return words.every(w => fold(c.name).includes(w))
+    || (d.length >= 3 && !/\p{L}/u.test(q) && (c.phone.includes(d) || (d[0] === '8' && c.phone.startsWith('7' + d.slice(1)))))
 }
+/** Другой клиент с тем же полным телефоном */
+export const samePhone = (clients: Client[], phone: string, selfId?: number) =>
+  phone.length === 11 ? clients.find(c => c.phone === phone && c.id !== selfId) : undefined
 
 // ---------- сертификаты ----------
 /** «2026-1», «2026 0001», «2026/1» → «2026-0001» */

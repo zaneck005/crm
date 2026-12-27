@@ -7,6 +7,11 @@ import { fmtPhone, normPhone } from './logic'
 export const SheetCtx = createContext<(n: ReactNode | null) => void>(() => {})
 export const useSheet = () => useContext(SheetCtx)
 
+/** Переходы между вкладками: открытая карточка клиента и месяц календаря, к которому из неё вернуться */
+export interface Nav { client?: number; month: string; fromCalendar: boolean; setMonth: (ym: string) => void; openClient: (id: number, fromCalendar?: boolean) => void; back: () => void }
+export const NavCtx = createContext<Nav>(null!)
+export const useNav = () => useContext(NavCtx)
+
 // ponytail: вся база в памяти — хватит на тысячи клиентов; если станет медленно — запросы по индексам
 export function useData() {
   const clients = useLiveQuery(() => db.clients.toArray(), []) ?? []
