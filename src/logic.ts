@@ -39,13 +39,21 @@ export function editDay(procs: Proc[], payments: Record<string, number> = {}, da
   return { procedures, payments: sums, visitDate: lastDay(procedures, sums) }
 }
 
-/** Чего не хватает в новом приёме: «препарат, стоимость» или ''. Коррекция бывает бесплатной, поэтому сумму для неё не спрашиваем */
+const VISITS: Record<string, string> = { one: 'визит', few: 'визита' }
+export const visitsLabel = (n: number) => `Всего ${n} ${VISITS[new Intl.PluralRules('ru').select(n)] ?? 'визитов'}`
+/** «15 декабря», для другого года — «20 декабря 2025 г.» */
+export const fmtLong = (s: string, on = today()) =>
+  at(s).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', ...(s.slice(0, 4) !== on.slice(0, 4) && { year: 'numeric' }) })
+
+/** У приёма не указана сумма. Коррекция бывает бесплатной, поэтому для неё это не ошибка */
+export const noSum = (procs: Proc[], sum: number) => !(sum > 0) && !(procs.length > 0 && procs.every(p => p.name.startsWith('Коррекция')))
+
+/** Чего не хватает в новом приёме: «препарат, стоимость» или '' */
 export function missing(procs: Proc[], sum: number) {
   const noPrep = procs.filter(p => !p.prep).map(p => p.name)
-  const free = procs.length > 0 && procs.every(p => p.name.startsWith('Коррекция'))
   return [
     noPrep.length > 0 && 'препарат' + (procs.length > 1 ? ` (${[...new Set(noPrep)].join(', ')})` : ''),
-    !(sum > 0) && !free && 'стоимость',
+    noSum(procs, sum) && 'стоимость',
   ].filter(Boolean).join(', ')
 }
 

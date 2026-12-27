@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { certInfo, certProblem, chatLink, clientHistory, consentLink, matchConsent, dayRevenue, recKinds, editDay, consentState, hasConsent, matchClient, missing, samePhone, removeDay, fmtPhone, total, nextCertNumber, normCert, normPhone, parseBackup, photoHeader, photoOwner, photoSets } from './logic.ts'
+import { certInfo, certProblem, chatLink, clientHistory, consentLink, matchConsent, dayRevenue, recKinds, editDay, consentState, hasConsent, matchClient, fmtLong, visitsLabel, noSum, missing, samePhone, removeDay, fmtPhone, total, nextCertNumber, normCert, normPhone, parseBackup, photoHeader, photoOwner, photoSets } from './logic.ts'
 import type { Cert, Client, Photo, Visit } from './db'
 
 const cert: Cert = { id: 1, number: '2026-0001', owner: 'Ольга', phone: '79990000000', service: 'Чистка', amount: 3000, issued: '2026-01-01', expires: '2099-12-31', buyer: '', notes: '' }
@@ -170,6 +170,18 @@ test('отметка согласия в списке клиентов — по 
   assert.equal(consentState([{ ...signed, proc: 'Губы' }], last), 'none') // на вторую процедуру согласия нет
   assert.equal(consentState([{ ...signed, proc: 'Губы' }, { ...sent, proc: 'Био' }], last), 'sent')
   assert.equal(consentState([{ ...signed, day: '2026-06-01', sent: '2026-06-01' }], last), 'none') // подписано за прошлый приём
+})
+
+test('строка клиента: когда был, сколько визитов, указана ли сумма', () => {
+  const on = '2026-12-27'
+  assert.equal(fmtLong('2026-12-15', on), '15 декабря')
+  assert.match(fmtLong('2025-12-20', on), /^20 декабря 2025/)
+  assert.deepEqual([1, 2, 5, 21].map(visitsLabel), ['Всего 1 визит', 'Всего 2 визита', 'Всего 5 визитов', 'Всего 21 визит'])
+  const p = (name: string) => ({ name, prep: '' })
+  assert.equal(noSum([p('Ботокс')], 0), true)
+  assert.equal(noSum([p('Ботокс')], 100), false)
+  assert.equal(noSum([p('Коррекция ботокс')], 0), false) // бесплатная коррекция — не ошибка
+  assert.equal(noSum([p('Коррекция ботокс'), p('Губы')], 0), true)
 })
 
 test('чего не хватает в новом приёме', () => {
