@@ -1,17 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ALL_PREPS, db, PROCEDURES, procLabel, procsOf, type Proc, type Cert, type Client, type Consent, type Payment, type Service, type Status, type Visit } from './db'
-import { addMonths, certInfo, chatLink, consentLink, consentText, matchConsent, missing, certProblem, editDay, firstName, fmtDate, fmtPhone, matchClient, normCert, REC_TITLE, recKinds, removeDay, samePhone, today, type RecKind } from './logic'
+import { addMonths, certInfo, chatLink, consentLink, consentText, matchConsent, missing, certProblem, editDay, fmtDate, fmtPhone, matchClient, normCert, REC_TITLE, recKinds, removeDay, samePhone, today, type RecKind } from './logic'
 import { createLink, deleteLinks, fetchSigned, getServer, randomId } from './server'
-import { drawRec, type RecImage } from './rec'
+import { loadRec, type RecImage } from './rec'
 import { CERT, Field, Icons, money, PAY, PhoneInput, shareImage, SheetFrame, STATUS, useData, useSheet } from './ui'
 
 const ask = (q: string) => window.confirm(q)
 
 // ================= Кнопка «Отправить рекомендацию» =================
 /** Видна, только когда выбрана процедура, для которой есть рекомендация, и указан препарат */
-export function RecSend({ procs, clientName, phone }: { procs: Proc[]; clientName: string; phone: string }) {
+export function RecSend({ procs, phone }: { procs: Proc[]; phone: string }) {
   const kinds = recKinds(procs)
-  const name = firstName(clientName) // на картинке только имя, без фамилии
   const [imgs, setImgs] = useState<Partial<Record<RecKind, RecImage>>>({})
   const [sent, setSent] = useState<{ app: string; url: string; copied: boolean } | null>(null)
   const [err, setErr] = useState('')
@@ -25,12 +24,12 @@ export function RecSend({ procs, clientName, phone }: { procs: Proc[]; clientNam
     const t = setTimeout(async () => {
       try {
         const done: Partial<Record<RecKind, RecImage>> = {}
-        for (const k of key.split(',') as RecKind[]) done[k] = await drawRec(k, name)
+        for (const k of key.split(',') as RecKind[]) done[k] = await loadRec(k)
         if (live) setImgs(done)
       } catch { if (live) setErr('Не получилось подготовить картинку. Закройте и откройте приложение ещё раз.') }
     }, 300)
     return () => { live = false; clearTimeout(t) }
-  }, [key, name])
+  }, [key])
 
   /** Скопировать картинку и открыть чат по номеру. Копирование — первым делом: iOS разрешает его только сразу по нажатию */
   async function toChat(app: string, url: string, img: RecImage) {
@@ -78,7 +77,7 @@ export function RecSend({ procs, clientName, phone }: { procs: Proc[]; clientNam
 export const RecSheet = ({ client, procs, date }: { client: Client; procs: Proc[]; date: string }) => (
   <SheetFrame title="Рекомендация" back="Закрыть">
     <div className="who"><b>{client.name}</b><small>{[date && 'Приём ' + fmtDate(date), ...procs.map(p => p.name)].filter(Boolean).join(' · ')}</small></div>
-    <RecSend procs={procs} clientName={client.name} phone={client.phone} />
+    <RecSend procs={procs} phone={client.phone} />
   </SheetFrame>
 )
 
@@ -194,7 +193,7 @@ export function VisitForm({ visit, preset, newClient }: { visit?: Visit; preset?
         <Field label="Заметки и рекомендации"><textarea rows={3} value={v.notes} onChange={e => set({ notes: e.target.value })} /></Field>
       </div>
 
-      <RecSend key={v.clientId + (nc?.name ?? '')} clientName={nc?.name ?? client?.name ?? ''}
+      <RecSend key={v.clientId + (nc?.name ?? '')}
         phone={nc?.phone ?? client?.phone ?? ''}
         procs={[...v.preps, prep].map(p => ({ name: v.service, prep: p }))} />
 
@@ -326,7 +325,7 @@ export function AppointmentForm({ client }: { client: Client }) {
         <span className="label pad">Процедуры и препараты</span>
         <ProcRows procs={procs} onChange={setProcs} />
       </div>
-      <RecSend procs={procs} clientName={client.name} phone={client.phone} />
+      <RecSend procs={procs} phone={client.phone} />
       <div className="group">
         <Field label="Стоимость, ₽"><input className="sum" type="number" inputMode="numeric" placeholder="0" value={sum} onChange={e => setSum(e.target.value)} /></Field>
         {had > 0 && <div className="note muted">За этот день уже записано {money(had)} — новая сумма прибавится.</div>}
