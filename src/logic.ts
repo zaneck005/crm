@@ -1,4 +1,4 @@
-import type { Cert, Client, Consent, Photo, Proc, Rec, Service, Visit } from './db'
+import type { Anketa, Cert, Client, Consent, Photo, Proc, Rec, Service, Visit } from './db'
 
 // ---------- даты (строки ГГГГ-ММ-ДД, местное время) ----------
 const pad = (n: number, w = 2) => String(n).padStart(w, '0')
@@ -83,6 +83,11 @@ export function consentLink(page: string, procs: number[], phone: string, code: 
   for (; n > 0n; n /= 62n) s = B62[Number(n % 62n)] + s
   return page + '#' + s
 }
+export const anketaText = (link: string) =>
+  'Здравствуйте! Перед процедурой, пожалуйста, ответьте на вопросы о здоровье и нажмите «Отправить анкету».\n\n' + link
+/** Последняя полученная анкета: её ответы показываем как предупреждение */
+export const lastAnketa = (c: { anketas?: Anketa[] }) => (c.anketas ?? []).filter(x => x.text).pop()
+export const hasRisk = (c: Client) => !!c.contra || !!lastAnketa(c)?.risks?.length
 export const consentText = (link: string) =>
   'Здравствуйте! Перед процедурой, пожалуйста, прочитайте согласие, отметьте пункты и нажмите «Отправить согласие».\n\n' + link
 /** Проверить сообщение клиента (его составляет public/consent.html) и найти, на какое отправленное согласие это ответ */

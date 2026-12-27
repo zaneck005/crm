@@ -7,11 +7,14 @@ export type Payment = 'cash' | 'card' | 'transfer' | 'cert'
 /** max: ссылка на профиль в MAX (max.ru/u/...) — по номеру MAX чат не открывает */
 /** payments: дата приёма (ГГГГ-ММ-ДД) → сумма за день, ₽ */
 /** procedures: в ранней версии — просто названия строками; читать только через procsOf() */
-export interface Client { id: number; name: string; phone: string; visitDate?: string; max?: string; payments?: Record<string, number>; procedures?: (Proc | string)[]; contra: string; consents?: Consent[] }
+export interface Client { id: number; name: string; phone: string; visitDate?: string; max?: string; payments?: Record<string, number>; procedures?: (Proc | string)[]; contra: string; consents?: Consent[]; anketas?: Anketa[] }
 /** Согласие на процедуру. sent, got — даты отправки ссылки и получения ответа (ГГГГ-ММ-ДД); code связывает ответ с клиентом;
  *  text — полученное согласие целиком, после сохранения не меняется; auto — ответ приходит сам через сервер, code — его адрес;
  *  day — дата приёма, вместе с которым отправлено (если отправляли из формы приёма) */
 export interface Consent { code: string; proc: string; sent: string; got?: string; text?: string; auto?: boolean; day?: string }
+/** Анкета здоровья по личной ссылке. code — её адрес на сервере; sent, got — даты отправки и получения (ГГГГ-ММ-ДД);
+ *  text — ответы целиком, risks — ответы «Да» коротко для красной плашки, yes — сколько ответов «Да» */
+export interface Anketa { code: string; sent: string; got?: string; text?: string; risks?: string[]; yes?: number }
 /** date — дата приёма (ГГГГ-ММ-ДД); у старых записей может не быть */
 export interface Proc { name: string; prep: string; date?: string }
 

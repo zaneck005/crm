@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { certInfo, certProblem, chatLink, clientHistory, consentLink, matchConsent, dayRevenue, firstName, flowWords, greeting, recKinds, editDay, hasConsent, matchClient, missing, samePhone, removeDay, fmtPhone, total, nextCertNumber, normCert, normPhone, parseBackup, photoHeader, photoOwner, photoSets } from './logic.ts'
+import { certInfo, certProblem, chatLink, clientHistory, consentLink, matchConsent, dayRevenue, firstName, flowWords, greeting, recKinds, editDay, hasConsent, hasRisk, lastAnketa, matchClient, missing, samePhone, removeDay, fmtPhone, total, nextCertNumber, normCert, normPhone, parseBackup, photoHeader, photoOwner, photoSets } from './logic.ts'
 import type { Cert, Client, Photo, Visit } from './db'
 
 const cert: Cert = { id: 1, number: '2026-0001', owner: 'Ольга', phone: '79990000000', service: 'Чистка', amount: 3000, issued: '2026-01-01', expires: '2099-12-31', buyer: '', notes: '' }
@@ -186,4 +186,13 @@ test('поиск клиента и одинаковые телефоны', () =>
   assert.equal(samePhone([c], '79000001001')?.id, 1)
   assert.equal(samePhone([c], '79000001001', 1), undefined) // сам себе не двойник
   assert.equal(samePhone([{ ...c, phone: '7' }], '7'), undefined)
+})
+
+test('анкета здоровья: предупреждение из последней полученной', () => {
+  const old = { code: 'a', sent: '2026-01-01', got: '2026-01-02', text: 'x', risks: ['Герпес'], yes: 1 }
+  const c = { id: 1, name: 'Анна', contra: '', anketas: [old, { code: 'b', sent: '2026-06-01' }] } as unknown as Client
+  assert.equal(lastAnketa(c)?.code, 'a') // на новую ещё не ответили — действует прежняя
+  assert.equal(hasRisk(c), true)
+  assert.equal(hasRisk({ ...c, anketas: [old, { ...old, code: 'b', risks: [] }] }), false)
+  assert.equal(hasRisk({ ...c, anketas: undefined, contra: 'лидокаин' }), true)
 })

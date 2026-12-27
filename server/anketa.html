@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="format-detection" content="telephone=no">
+<meta name="robots" content="noindex">
+<title>Анкета здоровья</title>
+<meta name="description" content="Ответьте на вопросы перед процедурой">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="TE LOVE TI">
+<meta property="og:title" content="Анкета здоровья">
+<meta property="og:description" content="Ответьте на вопросы перед процедурой">
+<style>
+:root {
+  --bg: #f6f0e8; --card: #fff; --text: #2e2820; --muted: #75685a; --line: #ede5da;
+  --accent: #5d4a32; --accent-soft: #ece2d3; --green: #2f7d55; --green-soft: #e2f2e9;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  color: var(--text); background: var(--bg); -webkit-text-size-adjust: 100%;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); font-size: 17px; line-height: 1.45; }
+main { max-width: 640px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 32px); }
+#bad { text-align: center; }
+.logo { display: block; width: 72px; height: 72px; border-radius: 18px; margin: 0 auto 14px; }
+h1 { font-size: 21px; line-height: 1.25; text-align: center; margin: 0 0 14px; overflow-wrap: break-word; }
+.intro { margin: 0 4px 18px; }
+section { background: var(--card); border-radius: 14px; margin-bottom: 14px; overflow: hidden; }
+.text { padding: 16px 16px 6px; }
+h2 { font-size: 18px; line-height: 1.3; margin: 0 0 8px; }
+p { margin: 0 0 10px; }
+.tick { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 12px 16px; border-top: 1px solid var(--line); font-weight: 600; cursor: pointer; }
+.tick:has(input:checked) { background: var(--green-soft); }
+.tick input { appearance: none; -webkit-appearance: none; flex: none; width: 28px; height: 28px; margin: 0; border: 2px solid var(--accent); border-radius: 8px; background: #fff; cursor: pointer; }
+.tick input:checked { border-color: var(--green); background: var(--green) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 22px no-repeat; }
+:focus-visible { outline: 3px solid #b99a6b; outline-offset: 2px; }
+.field { display: block; padding: 10px 16px; border-top: 1px solid var(--line); }
+.field span { display: block; font-size: 14px; color: var(--muted); }
+.field input { width: 100%; font: inherit; color: inherit; border: 0; padding: 6px 0; background: transparent; outline: none; }
+.field:focus-within { box-shadow: inset 0 0 0 2px var(--accent); border-radius: 0 0 0 0; }
+.left { text-align: center; color: var(--muted); font-size: 15px; margin: 16px 0 8px; min-height: 22px; }
+button, .btn { display: flex; align-items: center; justify-content: center; text-decoration: none; appearance: none; width: 100%; min-height: 54px; border: 0; border-radius: 12px; background: var(--accent); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+button:disabled { background: #d9cdbc; color: #6b5d4a; cursor: default; }
+#done { text-align: center; padding-top: 48px; }
+#done .ok { width: 76px; height: 76px; margin: 0 auto 18px; border-radius: 50%; background: var(--green) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='%23fff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 46px no-repeat; }
+#done h1 { font-size: 24px; }
+.top{padding:16px 16px 4px}
+.q{padding:14px 16px 16px;border-top:1px solid var(--line)}
+.q p{margin:0 0 10px;font-weight:600}
+.yn{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.yn label{position:relative;display:flex;align-items:center;justify-content:center;min-height:48px;border-radius:12px;background:var(--accent-soft);color:var(--accent);font-weight:600;cursor:pointer}
+.yn input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.yn label:has(:checked){background:var(--accent);color:#fff}
+.yn label:has(:focus-visible){outline:3px solid #b99a6b;outline-offset:2px}
+.more{display:none;margin-top:10px}
+.q:has([value=yes]:checked) .more{display:block}
+.more span{display:block;font-size:14px;color:var(--muted);margin-bottom:4px}
+.more input,textarea{width:100%;font:inherit;color:inherit;border:1px solid #cdbfab;border-radius:12px;background:#fff;padding:12px;outline:none}
+.more input:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.q.first{border-top:0;padding-top:4px}
+textarea{display:block;resize:vertical}
+.step{text-align:center;color:var(--muted);font-size:15px;margin:0 0 6px}
+.back{background:var(--accent-soft);color:var(--accent);margin-top:10px}
+.sample{background:#fff3d6;border-radius:12px;padding:10px 14px;margin:0 0 14px;font-size:15px}
+</style>
+</head>
+<body>
+<main id="page">
+  <img class="logo" src="/logo.png" alt="TE LOVE TI">
+  <div id="bad" hidden>
+    <h1></h1>
+    <p></p>
+  </div>
+  <form id="form" autocomplete="off" hidden>
+    <div id="questions">
+    <h1>Анкета здоровья</h1>
+    <p class="intro">Здравствуйте! Ответьте, пожалуйста, на вопросы перед процедурой. Это займёт около 3 минут. Если сомневаетесь, отвечайте «Да» и напишите пару слов, на приёме всё обсудим.</p>
+
+    <section>
+      <div class="top"><h2>О вас</h2></div>
+      <label class="field"><span>Фамилия, имя, отчество</span><input id="fio" type="text" maxlength="120" autocapitalize="words" autocomplete="off"></label>
+      <label class="field"><span>Дата рождения</span><input id="born" type="text" inputmode="numeric" maxlength="10" autocomplete="off" placeholder="ДД.ММ.ГГГГ"></label>
+    </section>
+
+    <!-- Вопросы сервер берёт отсюда же. data-short — короткое название для красной плашки в карточке клиента; без него ответ «Да» туда не попадает -->
+
+    <section>
+      <div class="top"><h2>Сейчас</h2></div>
+      <div class="q" role="radiogroup" aria-labelledby="t1">
+        <p id="t1" data-short="Беременность или кормление">Вы беременны или кормите грудью?</p>
+        <div class="yn"><label><input type="radio" name="q1" value="no">Нет</label><label><input type="radio" name="q1" value="yes">Да</label></div>
+        <label class="more"><span>Какой срок или возраст ребёнка</span><input type="text" name="m1" maxlength="300" autocomplete="off"></label>
+      </div>
+      <div class="q" role="radiogroup" aria-labelledby="t2">
+        <p id="t2" data-short="Болеет сейчас">Есть ли сейчас простуда, температура или обострение болезни?</p>
+        <div class="yn"><label><input type="radio" name="q2" value="no">Нет</label><label><input type="radio" name="q2" value="yes">Да</label></div>
+        <label class="more"><span>Что именно</span><input type="text" name="m2" maxlength="300" autocomplete="off"></label>
+      </div>
+      <div class="q" role="radiogroup" aria-labelledby="t3">
+        <p id="t3" data-short="Воспаление, герпес или ранки в зоне процедуры">Есть ли воспаление, герпес или ранки там, где планируется процедура?</p>
+        <div class="yn"><label><input type="radio" name="q3" value="no">Нет</label><label><input type="radio" name="q3" value="yes">Да</label></div>
+        <label class="more"><span>Что и где</span><input type="text" name="m3" maxlength="300" autocomplete="off"></label>
+      </div>
+    </section>
+
+    <section>
+      <div class="top"><h2>Аллергия</h2></div>
+      <div class="q" role="radiogroup" aria-labelledby="t4">
+        <p id="t4" data-short="Аллергия на лекарства">Была ли аллергия на лекарства или обезболивание, например лидокаин?</p>
+        <div class="yn"><label><input type="radio" name="q4" value="no">Нет</label><label><input type="radio" name="q4" value="yes">Да</label></div>
+        <label class="more"><span>На что и какая была реакция</span><input type="text" name="m4" maxlength="300" autocomplete="off"></label>
+      </div>
+      <div class="q" role="radiogroup" aria-labelledby="t5">
+        <p id="t5" data-short="Аллергия на еду, укусы, косметику">Была ли аллергия на еду, укусы насекомых или косметику?</p>
+        <div class="yn"><label><input type="radio" name="q5" value="no">Нет</label><label><input type="radio" name="q5" value="yes">Да</label></div>
+        <label class="more"><span>На что и какая была реакция</span><input type="text" name="m5" maxlength="300" autocomplete="off"></label>
+      </div>
+      <div class="q" role="radiogroup" aria-labelledby="t6">
+        <p id="t6" data-short="Тяжёлая аллергия">Были ли отёк лица, удушье или вызов скорой из-за аллергии?</p>
+        <div class="yn"><label><input type="radio" name="q6" value="no">Нет</label><label><input type="radio" name="q6" value="yes">Да</label></div>
+        <label class="more"><span>Когда и из-за чего</span><input type="text" name="m6" maxlength="300" autocomplete="off"></label>
+      </div>
+    </section>
+
+    <section>
+      <div class="top"><h2>Здоровье</h2></div>
+      <div class="q" role="radiogroup" aria-labelledby="t7">
+        <p id="t7" data-short="Аутоиммунная болезнь">Есть ли аутоиммунная болезнь? Например, волчанка, ревматоидный артрит, псориаз</p>
+        <div class="yn"><label><input type="radio" name="q7" value="no">Нет</label><label><input type="radio" name="q7" value="yes">Да</label></div>
+        <label class="more"><span>Какая</span><input type="text" name="m7" maxlength="300" autocomplete="off"></label>
+      </div>
+      <div class="q" role="radiogroup" aria-labelledby="t8">
+        <p id="t8" data-short="Болезнь нервов или мышц">Есть ли болезнь нервов или мышц? Например, миастения, эпилепсия</p>
+        <div class="yn"><label><input type="radio" name="q8" value="no">Нет</label><label><input type="radio" name="q8" value="yes">Да</label></div>
+        <label class="more"><span>Какая</span><input type="text" name="m8" maxlength="300" autocomplete="off"></label>
+      </div>
+      <div class="q" role="radiogroup" aria-labelledby="t9">
+        <p id="t9" data-short="Диабет или щитовидная железа">Есть ли сахарный диабет или болезнь щитовидной железы?</p>
+        <div class="yn"><label><input type="radio" name="q9" value="no">Нет</label><label><input type="radio" name="q9" value="yes">Да</label></div>
+        <label class="more"><span>Что именно</span><input type="text" name="m9" maxlength="300" autocomplete="off"></label>
+      </div>
+      <div class="q" role="radiogroup" aria-labelledby="t10">
+        <p id="t10" data-short="Сердце, печень, почки, желчный">Есть ли болезни сердца, печени, почек или желчного пузыря?</p>
+        <div class="yn"><label><input type="radio" name="q10" value="no">Нет</label><label><input type="radio" name="q10" value="yes">Да</label></div>
+        <label class="more"><span>Какие</span><input type="text" name="m10" maxlength="300" autocomplete="off"></label>
+      </div>
+      <div class="q" role="radiogroup" aria-labelledby="t11">
+        <p id="t11" data-short="Онкология">Было ли онкологическое заболевание?</p>
+        <div class="yn"><label><input type="radio" name="q11" value="no">Нет</label><label><input type="radio" name="q11" value="yes">Да</label></div>
+        <label class="more"><span>Какое и когда</span><input type="text" name="m11" maxlength="300" autocomplete="off"></label>
+      </div>
+      <div class="q" role="radiogroup" aria-labelledby="t12">
+        <p id="t12" data-short="Плохо сворачивается кровь">Плохо ли сворачивается кровь? Легко ли появляются синяки?</p>
+        <div class="yn"><label><input type="radio" name="q12" value="no">Нет</label><label><input type="radio" name="q12" value="yes">Да</label></div>
+        <label class="more"><span>Что замечали</span><input type="text" name="m12" maxlength="300" autocomplete="off"></label>
+      </div>
+      <div class="q" role="radiogroup" aria-labelledby="t13">
+        <p id="t13" data-short="Грубые рубцы">Остаются ли после ранок грубые, выпуклые рубцы?</p>
+        <div class="yn"><label><input type="radio" name="q13" value="no">Нет</label><label><input type="radio" name="q13" value="yes">Да</label></div>
+        <label class="more"><span>Где</span><input type="text" name="m13" maxlength="300" autocomplete="off"></label>
+      </div>
+      <div class="q" role="radiogroup" aria-labelledby="t14">
+        <p id="t14" data-short="Герпес">Бывает ли у вас герпес?</p>
+        <div class="yn"><label><input type="radio" name="q14" value="no">Нет</label><label><input type="radio" name="q14" value="yes">Да</label></div>
+        <label class="more"><span>Как часто и когда был последний раз</span><input type="text" name="m14" maxlength="300" autocomplete="off"></label>
+      </div>
+      <div class="q" role="radiogroup" aria-labelledby="t15">
+        <p id="t15" data-short="Глаза">Есть ли глаукома, сильная близорукость или были операции на глазах?</p>
+        <div class="yn"><label><input type="radio" name="q15" value="no">Нет</label><label><input type="radio" name="q15" value="yes">Да</label></div>
+        <label class="more"><span>Что именно</span><input type="text" name="m15" maxlength="300" autocomplete="off"></label>
+      </div>
+    </section>
+
+    <section>
+      <div class="top"><h2>Лекарства</h2></div>
+      <div class="q" role="radiogroup" aria-labelledby="t16">
+        <p id="t16" data-short="Разжижает кровь">Принимаете ли лекарства, разжижающие кровь? Например, аспирин, варфарин, ксарелто</p>
+        <div class="yn"><label><input type="radio" name="q16" value="no">Нет</label><label><input type="radio" name="q16" value="yes">Да</label></div>
+        <label class="more"><span>Какие</span><input type="text" name="m16" maxlength="300" autocomplete="off"></label>
+      </div>
+      <div class="q" role="radiogroup" aria-labelledby="t17">
+        <p id="t17" data-short="Антибиотики за 2 недели">Пили или кололи антибиотики за последние 2 недели?</p>
+        <div class="yn"><label><input type="radio" name="q17" value="no">Нет</label><label><input type="radio" name="q17" value="yes">Да</label></div>
+        <label class="more"><span>Какие и когда закончили</span><input type="text" name="m17" maxlength="300" autocomplete="off"></label>
+      </div>
+      <div class="q" role="radiogroup" aria-labelledby="t18">
+        <p id="t18" data-short="Другие лекарства">Принимаете ли другие лекарства или гормоны?</p>
+        <div class="yn"><label><input type="radio" name="q18" value="no">Нет</label><label><input type="radio" name="q18" value="yes">Да</label></div>
+        <label class="more"><span>Какие</span><input type="text" name="m18" maxlength="300" autocomplete="off"></label>
+      </div>
+    </section>
+
+    <section>
+      <div class="top"><h2>Процедуры и операции</h2></div>
+      <div class="q" role="radiogroup" aria-labelledby="t19">
+        <p id="t19">Делали ли раньше уколы в лицо? Например, ботокс, губы, биоревитализацию</p>
+        <div class="yn"><label><input type="radio" name="q19" value="no">Нет</label><label><input type="radio" name="q19" value="yes">Да</label></div>
+        <label class="more"><span>Что и когда</span><input type="text" name="m19" maxlength="300" autocomplete="off"></label>
+      </div>
+      <div class="q" role="radiogroup" aria-labelledby="t20">
+        <p id="t20" data-short="Осложнения после уколов">Были ли после них осложнения?</p>
+        <div class="yn"><label><input type="radio" name="q20" value="no">Нет</label><label><input type="radio" name="q20" value="yes">Да</label></div>
+        <label class="more"><span>Какие</span><input type="text" name="m20" maxlength="300" autocomplete="off"></label>
+      </div>
+      <div class="q" role="radiogroup" aria-labelledby="t21">
+        <p id="t21" data-short="Операции, нити, импланты">Были ли операции на лице, нити или импланты?</p>
+        <div class="yn"><label><input type="radio" name="q21" value="no">Нет</label><label><input type="radio" name="q21" value="yes">Да</label></div>
+        <label class="more"><span>Что и когда</span><input type="text" name="m21" maxlength="300" autocomplete="off"></label>
+      </div>
+    </section>
+
+    <section>
+      <div class="top"><h2>Что ещё важно знать?</h2></div>
+      <div class="q first"><textarea id="other" rows="3" maxlength="1000" aria-label="Что ещё важно знать" placeholder="Можно оставить пустым"></textarea></div>
+    </section>
+    <p class="left" id="left" role="status"></p>
+    <button type="button" id="next">Дальше</button>
+    </div>
+
+    <div id="agree" hidden>
+    <h1 tabindex="-1">Согласие на обработку данных о здоровье</h1>
+    <!-- Убрать пометку, когда юрист утвердит текст -->
+    <p class="sample">Черновик. Окончательный текст даст юрист.</p>
+    <section>
+      <div class="text" id="doc">
+        <p>Я даю согласие Дасаевой Татьяне Борисовне на обработку моих персональных данных.</p>
+        <h2>Какие данные</h2>
+        <p>ФИО, дата рождения и ответы анкеты о состоянии здоровья.</p>
+        <h2>Зачем</h2>
+        <p>Чтобы проверить противопоказания и безопасно провести процедуру.</p>
+        <h2>Что с ними делают</h2>
+        <p>Получают, хранят, используют и удаляют. Другим людям не передают.</p>
+        <h2>Как отозвать</h2>
+        <p>Напишите нам, и мы удалим анкету.</p>
+      </div>
+      <label class="tick"><input type="checkbox" id="ok">Согласен(на) на обработку данных о здоровье</label>
+    </section>
+    <p class="left" id="status" role="status"></p>
+    <button id="send" disabled>Отправить анкету</button>
+    <button type="button" class="back" id="back">Вернуться к вопросам</button>
+    </div>
+  </form>
+</main>
+
+<main id="done" hidden>
+  <div class="ok"></div>
+  <h1 tabindex="-1">Анкета отправлена</h1>
+  <p>Спасибо! Мы её получили. Страницу можно закрыть.</p>
+  <p>Если что-то изменится до приёма, напишите нам.</p>
+</main>
+
+<script>
+const $ = s => document.querySelector(s)
+const link = window.ANKETA ?? { ok: false, bare: true } // состояние ссылки подставляет server/index.php
+const count = document.querySelectorAll('.q[role=radiogroup]').length
+const answer = i => $(`[name=q${i}]:checked`)?.value
+const numbers = Array.from({ length: count }, (_, i) => i + 1)
+
+function showSent(title) {
+  if (title) $('#done h1').textContent = title
+  $('#page').hidden = true; $('#done').hidden = false
+  scrollTo(0, 0); $('#done h1').focus()
+}
+function bornOk() {
+  const [d, m, y] = $('#born').value.split('.').map(Number), x = new Date(y, m - 1, d)
+  return y >= 1900 && x.getDate() === d && x.getMonth() === m - 1 && x < new Date()
+}
+const fioOk = () => $('#fio').value.trim().split(/\s+/).filter(w => w.length > 1).length >= 2
+
+function refresh() {
+  const n = numbers.filter(i => !answer(i)).length
+  const todo = [!fioOk() && 'написать фамилию и имя', !bornOk() && 'указать дату рождения', n && `ответить на вопросы: ${n}`].filter(Boolean)
+  $('#left').textContent = todo.length ? 'Осталось ' + todo.join(', ') : 'Всё заполнено'
+  $('#next').disabled = todo.length > 0
+  $('#send').disabled = todo.length > 0 || !$('#ok').checked
+}
+function step(agree) {
+  $('#questions').hidden = agree; $('#agree').hidden = !agree
+  scrollTo(0, 0)
+  if (agree) $('#agree h1').focus()
+}
+$('#born').addEventListener('input', e => {
+  if (e.inputType?.startsWith('delete')) return
+  const d = e.target.value.replace(/\D/g, '').slice(0, 8)
+  e.target.value = [d.slice(0, 2), d.slice(2, 4), d.slice(4)].filter(Boolean).join('.')
+})
+$('#form').addEventListener('input', refresh)
+$('#next').addEventListener('click', () => step(true))
+$('#back').addEventListener('click', () => step(false))
+$('#form').addEventListener('submit', async e => {
+  e.preventDefault()
+  if ($('#agree').hidden || $('#send').disabled) return
+  $('#send').disabled = true
+  $('#status').textContent = 'Отправляем…'
+  let res = {}
+  try {
+    const r = await fetch(location.pathname, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+      fio: $('#fio').value, born: $('#born').value, other: $('#other').value, agree: $('#ok').checked,
+      answers: numbers.map(i => ({ yes: answer(i) === 'yes', more: answer(i) === 'yes' ? $(`[name=m${i}]`).value : '' })),
+    }) })
+    res = await r.json()
+  } catch { /* нет связи — ниже попросим повторить */ }
+  if (res.error === 'sent') return showSent('Анкета уже отправлена')
+  if (res.ok) return showSent()
+  $('#send').disabled = false
+  $('#status').textContent = 'Не получилось отправить. Проверьте интернет и нажмите ещё раз'
+})
+
+if (link.sent) showSent('Анкета уже отправлена')
+else {
+  $('#form').hidden = !link.ok; $('#bad').hidden = link.ok
+  $('#bad h1').textContent = link.bare ? 'Анкета здоровья' : 'Эта ссылка не работает'
+  $('#bad p').textContent = link.bare
+    ? 'Анкета открывается по личной ссылке. Нажмите на ссылку в сообщении, которое мы вам прислали.'
+    : 'Возможно, она устарела или скопировалась не целиком. Откройте ссылку из нашего последнего сообщения. Если не поможет, напишите нам, и мы пришлём новую.'
+}
+refresh()
+</script>
+</body>
+</html>

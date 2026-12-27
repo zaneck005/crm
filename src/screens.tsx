@@ -1,13 +1,13 @@
 import { useLayoutEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, procLabel, procsOf, type Cert, type Client, type Consent, type Proc, type Visit } from './db'
+import { db, procLabel, procsOf, type Anketa, type Cert, type Client, type Consent, type Proc, type Visit } from './db'
 import {
-  addDays, APP, certInfo, clientHistory, hasConsent, certProblem, fmtDate, fmtDay, fmtPhone, matchClient,
+  addDays, APP, certInfo, clientHistory, hasConsent, hasRisk, certProblem, fmtDate, fmtDay, fmtPhone, matchClient,
   addMonths, dayRevenue, iso, total, nextCertNumber, normCert, parseBackup, photoOwner, today, type Backup, type CertState,
 } from './logic'
-import { AppointmentForm, CertForm, ClientForm, ConsentForm, ConsentPaste, deleteVisit, MyPhone, saveConsent, ServiceForm, VisitEdit, VisitForm } from './forms'
+import { AnketaForm, AnketaRisks, AppointmentForm, CertForm, ClientForm, ConsentForm, ConsentPaste, deleteVisit, MyPhone, saveConsent, ServiceForm, VisitEdit, VisitForm } from './forms'
 import { isPhotosFile, Photos, photosFile, restorePhotos } from './photos'
-import { connect, deleteLinks, getServer, serverName, setServer } from './server'
+import { connect, deleteAnketas, deleteLinks, getServer, serverName, setServer } from './server'
 import { AddBtn, CERT, Field, Icons, money, Search, Seg, SheetFrame, STATUS, useData, useNav, useSheet, type Data } from './ui'
 
 /** Вкладка «Сертификаты» пока убрана. Чтобы вернуть её — true: сами сертификаты хранятся и попадают в резервную копию */
@@ -189,7 +189,7 @@ export function Clients() {
         {list.map(x => (
           <div className="item" key={x.id} role="button" tabIndex={0} onClick={() => open(x.id)}>
             <div className="grow"><b>{x.name}</b><small>{[fmtPhone(x.phone), ...new Set(procsOf(x).map(p => p.name))].filter(Boolean).join(' · ')}</small></div>
-            {x.contra && <span className="badge red">!</span>}
+            {hasRisk(x) && <span className="badge red">!</span>}
             <span className="chev">›</span>
           </div>
         ))}
@@ -212,6 +212,7 @@ function ClientCard({ c, d, onBack, backTo }: { c: Client; d: Data; onBack: () =
       <button className="link" onClick={onBack}>‹ {backTo}</button>
       <Page title={c.name} action={<button className="link" onClick={() => sheet(<ClientForm client={c} />)}>Изменить</button>}>
         {c.contra && <div className="alert pre"><b>Противопоказания и аллергии</b><br />{c.contra}</div>}
+        <AnketaRisks c={c} />
         <div className="actions">
           <a className={c.phone ? '' : 'off'} href={c.phone ? 'tel:+' + c.phone : undefined}>{Icons.phone}Позвонить</a>
           <a className={'wa' + (c.phone ? '' : ' off')} href={c.phone ? 'https://wa.me/' + c.phone : undefined} target="_blank" rel="noreferrer">{Icons.chat}WhatsApp</a>
@@ -222,6 +223,7 @@ function ClientCard({ c, d, onBack, backTo }: { c: Client; d: Data; onBack: () =
         </div>
         {!c.max && c.phone && <p className="muted hint">MAX: номер скопируется — вставьте его в поиск. Или добавьте ссылку на профиль в «Изменить».</p>}
         <button className="btn big" onClick={() => sheet(<AppointmentForm client={c} />)}>{Icons.plus}Новый приём</button>
+        <Anketas c={c} />
         <Consents c={c} last={lastVisit} />
         <Photos key={c.id} c={c} />
         {lastVisit && (
@@ -243,6 +245,45 @@ function ClientCard({ c, d, onBack, backTo }: { c: Client; d: Data; onBack: () =
     </>
   )
 }
+
+function Anketas({ c }: { c: Client }) {
+  const sheet = useSheet()
+  const list = c.anketas ?? []
+  const waiting = list.some(x => !x.text)
+  const del = async (x: Anketa) => {
+    if (!window.confirm(x.text ? `Удалить анкету от ${fmtDate(x.got!)} навсегда?` : 'Убрать неотвеченную анкету? Ссылка у клиента перестанет открываться.')) return
+    const server = getServer()
+    if (server) try { await deleteAnketas(server, [x.code]) } catch (e) { return window.alert('Анкета не удалена. ' + (e as Error).message) }
+    await db.clients.where('id').equals(c.id).modify(y => { y.anketas = (y.anketas ?? []).filter(z => z.code !== x.code) })
+  }
+  return (
+    <section>
+      <h2>Анкета здоровья</h2>
+      {list.length > 0 && (
+        <div className="card">
+          {[...list].reverse().map(x => (
+            <div className="consent" key={x.code}>
+              {x.text && <b>{x.yes ? `Ответов «Да»: ${x.yes}` : 'Все ответы «Нет»'}</b>}
+              <div><span className={'badge' + (x.text ? ' came' : '')}>{x.text ? 'Анкета получена ' + fmtDate(x.got!) : `Отправлена ${fmtDate(x.sent)}, ждём ответа`}</span></div>
+              <div className="between">
+                {x.text && <button className="link" onClick={() => sheet(<AnketaText c={c} x={x} />)}>Показать анкету</button>}
+                <button className="link danger" onClick={() => del(x)}>Удалить</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      <button className="btn ghost" onClick={() => sheet(<AnketaForm client={c} />)}>{waiting ? 'Отправить ещё раз' : list.length ? 'Отправить новую анкету' : 'Отправить анкету'}</button>
+    </section>
+  )
+}
+
+const AnketaText = ({ c, x }: { c: Client; x: Anketa }) => (
+  <SheetFrame title="Анкета здоровья">
+    <div className="who"><b>{c.name}</b><small>Сохранено {fmtDate(x.got!)}</small></div>
+    <div className="card pad-all pre">{x.text}</div>
+  </SheetFrame>
+)
 
 /** last — последний приём: кнопка отправки видна, пока на его процедуры нет подписанного согласия */
 function Consents({ c, last }: { c: Client; last?: { date: string; procs: Proc[] } }) {

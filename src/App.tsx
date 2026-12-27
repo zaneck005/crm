@@ -2,7 +2,7 @@
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { Calendar, Certs, Clients, More, SHOW_CERTS } from './screens'
 import { db } from './db'
-import { fetchSigned, getServer } from './server'
+import { anketaSaved, fetchAnketas, fetchSigned, getServer } from './server'
 import { today } from './logic'
 import { Icons, NavCtx, SheetCtx } from './ui'
 
@@ -31,6 +31,26 @@ async function syncConsents() {
   })
 }
 
+/** Забрать заполненные анкеты. С сервера ответ стираем только после того, как он записан в телефон */
+async function syncAnketas() {
+  const server = getServer()
+  if (!server) return
+  const waiting = (await db.clients.toArray()).flatMap(c => c.anketas ?? []).filter(x => !x.text).map(x => x.code)
+  if (!waiting.length) return
+  const answers = await fetchAnketas(server, waiting)
+  if (!Object.keys(answers).length) return
+  const saved: string[] = []
+  await db.clients.toCollection().modify(c => {
+    for (const x of c.anketas ?? []) {
+      const a = answers[x.code]
+      if (x.text || !a) continue
+      Object.assign(x, { got: a.date, text: a.text, risks: a.risks, yes: a.yes })
+      saved.push(x.code)
+    }
+  })
+  if (saved.length) await anketaSaved(server, saved)
+}
+
 // В Safari (не с экрана «Домой») данные хранятся отдельно и могут пропасть — туда не пускаем
 export default function App() {
   return ios && !installed ? <Install /> : <Main />
@@ -49,7 +69,7 @@ function Main() {
 
   useEffect(() => { navigator.storage?.persist?.() }, [])
   useEffect(() => { // нет связи — попробуем в следующий раз
-    const f = () => { if (!document.hidden) syncConsents().catch(() => {}) }
+    const f = () => { if (!document.hidden) { syncConsents().catch(() => {}); syncAnketas().catch(() => {}) } }
     f()
     const t = setInterval(f, 15000)
     document.addEventListener('visibilitychange', f)

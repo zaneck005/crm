@@ -42,3 +42,9 @@ export const createLink = (s: ConsentServer, id: string, proc: string) => call(s
 export const deleteLinks = (s: ConsentServer, ids: string[]) => call(s, 'delete', { ids })
 export const fetchSigned = async (s: ConsentServer, ids: string[]) =>
   (await call<{ signed: Record<string, { date: string; text: string }> }>(s, 'signed', { ids })).signed
+/** Анкеты здоровья: после сохранения в телефоне ответ с сервера стирается (anketaSaved) */
+export const createAnketa = (s: ConsentServer, id: string) => call<{ sent?: boolean }>(s, 'anketa/create', { id })
+export const deleteAnketas = (s: ConsentServer, ids: string[]) => call(s, 'anketa/delete', { ids })
+export const anketaSaved = (s: ConsentServer, ids: string[]) => call(s, 'anketa/saved', { ids })
+export const fetchAnketas = async (s: ConsentServer, ids: string[]) =>
+  (await call<{ answers: Record<string, { date: string; yes: number; risks: string[]; text: string }> }>(s, 'anketa/answers', { ids })).answers
