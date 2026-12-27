@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ALL_PREPS, db, PROCEDURES, procsOf, type Proc, type Cert, type Client, type Consent, type Payment, type Service, type Status, type Visit } from './db'
-import { addMonths, certInfo, chatLink, consentLink, consentText, matchConsent, missing, certProblem, editDay, firstName, fmtDate, fmtPhone, matchClient, normCert, REC_TITLE, recKinds, removeDay, samePhone, today, type RecKind } from './logic'
-import { createLink, deleteLinks, fetchSigned, getServer, randomId } from './server'
+import { ALL_PREPS, db, PROCEDURES, procsOf, type Anketa, type Proc, type Cert, type Client, type Consent, type Payment, type Service, type Status, type Visit } from './db'
+import { addMonths, anketaText, certInfo, chatLink, consentLink, consentText, matchConsent, missing, certProblem, editDay, firstName, fmtDate, fmtPhone, matchClient, normCert, REC_TITLE, lastAnketa, recKinds, removeDay, samePhone, today, type RecKind } from './logic'
+import { createAnketa, createLink, deleteAnketas, deleteLinks, fetchSigned, getServer, randomId } from './server'
 import { drawRec, type RecImage } from './rec'
 import { CERT, Field, Icons, money, PAY, PhoneInput, shareImage, SheetFrame, STATUS, useData, useSheet } from './ui'
 
@@ -311,6 +311,7 @@ export function AppointmentForm({ client }: { client: Client }) {
       {draft && !again && <p className="muted hint top-gap">Вы начали этот приём раньше, введённое сохранилось.</p>}
       <div className="who"><b>{client.name}</b><small>{fmtPhone(client.phone)}</small></div>
       {client.contra && <div className="alert">⚠ Противопоказания: {client.contra}</div>}
+      <AnketaRisks c={client} />
       <div className="group">
         <Field label="Дата приёма"><input type="date" value={date} onChange={e => setDate(e.target.value)} /></Field>
       </div>
@@ -430,6 +431,59 @@ export function ConsentForm({ client, preset = [], day, note }: { client: Client
       <p className="muted hint top-gap">{link.server
         ? 'Клиент получит ссылку, отметит пункты и нажмёт «Отправить согласие». Отметка «Согласие получено» появится в карточке сама.'
         : 'Клиент получит ссылку, отметит пункты и пришлёт вам ответ в WhatsApp. Скопируйте его сообщение и нажмите в карточке «Вставить согласие».'}</p>
+    </SheetFrame>
+  )
+}
+
+// ================= Анкета здоровья =================
+/** Ответы «Да» из последней анкеты. Написанное администратором в «Противопоказаниях» не меняем, показываем рядом */
+export function AnketaRisks({ c }: { c: Client }) {
+  const a = lastAnketa(c)
+  return a?.risks?.length ? <div className="alert pre"><b>Из анкеты клиента, {fmtDate(a.got!)}</b>{'\n' + a.risks.join('\n')}</div> : null
+}
+
+export function AnketaForm({ client }: { client: Client }) {
+  const close = useSheet()
+  const [server] = useState(getServer)
+  const [code, setCode] = useState(() => (client.anketas ?? []).filter(x => !x.text).pop()?.code ?? randomId(10)) // не ответили — отправляем ту же ссылку
+  const [ready, setReady] = useState(false)
+  const [err, setErr] = useState('')
+  const [attempt, setAttempt] = useState(0)
+
+  // ссылка готовится заранее: iOS открывает WhatsApp и «Поделиться» только сразу по нажатию
+  useEffect(() => {
+    if (!server) return
+    let live = true
+    setErr('')
+    createAnketa(server, code).then(r => { if (!live) return; if (r.sent) setCode(randomId(10)); else setReady(true) }, e => { if (live) setErr(e.message) })
+    return () => { live = false }
+  }, [server, code, attempt])
+
+  const text = server ? anketaText(`${server.url}/anketa/${code}`) : ''
+  const chat = chatLink('wa', client.phone)
+  async function sent() {
+    const x: Anketa = { code, sent: today() }
+    await db.clients.where('id').equals(client.id).modify(c => {
+      if (!c.anketas?.some(y => y.code === code && y.text)) c.anketas = [...(c.anketas ?? []).filter(y => y.code !== code), x]
+    })
+    close(null)
+  }
+  async function share() {
+    try { await navigator.share({ text }) } catch { return } // закрыли меню — значит, не отправили
+    sent()
+  }
+
+  return (
+    <SheetFrame title="Анкета здоровья">
+      <div className="who"><b>{client.name}</b><small>{fmtPhone(client.phone)}</small></div>
+      {!server && <div className="warn">Сначала подключите teloveti.ru во вкладке «Ещё».</div>}
+      {err && <div className="alert">{err}<button className="link" onClick={() => setAttempt(attempt + 1)}>Повторить</button></div>}
+      {server && (chat
+        ? <a className={'btn' + (ready ? '' : ' off')} aria-disabled={!ready} href={ready ? chat + '?text=' + encodeURIComponent(text) : undefined}
+            target="_blank" rel="noreferrer" onClick={e => { if (ready) sent(); else e.preventDefault() }}>Отправить в WhatsApp</a>
+        : <p className="muted hint top-gap">Чтобы отправить анкету в WhatsApp, укажите полный телефон клиента.</p>)}
+      {server && 'share' in navigator && <button className="btn ghost" disabled={!ready} onClick={share}>Отправить другим способом</button>}
+      <p className="muted hint top-gap">Клиент ответит на вопросы по ссылке, и анкета сама появится в его карточке. Важные ответы будут видны сверху.</p>
     </SheetFrame>
   )
 }
@@ -578,12 +632,13 @@ export function ClientForm({ client, onAdded }: { client?: Client; onAdded?: (id
     const visits = db.visits.where('clientId').equals(client!.id)
     const n = await visits.count()
     const kept = client!.consents?.some(x => x.text) ? ' Полученные согласия тоже удалятся.' : ''
+    const anketas = (client!.anketas ?? []).map(x => x.code)
     const photos = db.photos.where('clientId').equals(client!.id)
     const shots = await photos.count()
-    const lost = kept + (shots ? ` Фото до и после (${shots}) тоже удалятся.` : '')
+    const lost = kept + (client!.anketas?.some(x => x.text) ? ' Анкеты здоровья тоже удалятся.' : '') + (shots ? ` Фото до и после (${shots}) тоже удалятся.` : '')
     if (!ask(n ? `Удалить клиента и все его записи (${n})?${lost}` : 'Удалить клиента?' + lost)) return
     const server = getServer(), ids = (client!.consents ?? []).filter(x => x.auto).map(x => x.code)
-    if (server && ids.length) try { await deleteLinks(server, ids) } catch (e) { return setErr('Клиент не удалён. ' + (e as Error).message) }
+    if (server) try { if (ids.length) await deleteLinks(server, ids); if (anketas.length) await deleteAnketas(server, anketas) } catch (e) { return setErr('Клиент не удалён. ' + (e as Error).message) }
     await db.transaction('rw', db.clients, db.visits, db.photos, async () => { await visits.delete(); await photos.delete(); await db.clients.delete(client!.id) })
     close(null)
   }

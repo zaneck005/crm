@@ -1,6 +1,8 @@
 <?php
 // Приём согласий. Лежит в папке сайта рядом с consent.html, logo.png и consent-card.jpg (собирает npm run server).
 // Данные — в соседней папке consent-data, снаружи сайта: по ссылке их не открыть.
+//   Анкеты здоровья (anketa.html, адрес /anketa/ID) лежат отдельно, в соседней папке anketa-data:
+//   ID.json — ссылка, ID.answer.json — ответ. Когда приложение сохранило ответ у себя, здесь он стирается, остаётся только отметка sent.
 //   ID.json — отправленная ссылка (процедура, дата), ID.signed.json — ответ клиента: создаётся один раз и не меняется.
 declare(strict_types=1);
 if (PHP_SAPI === 'cli-server' && is_file(__DIR__ . parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH))) return false; // локальная проверка
@@ -10,6 +12,7 @@ umask(0077);
 const ID = '[0-9A-Za-z]{10}';
 $ORIGIN = getenv('CONSENT_ORIGIN') ?: 'https://zaneck005.github.io'; // приложение администратора
 $DATA = getenv('CONSENT_DATA') ?: dirname(__DIR__) . '/consent-data';
+$ANKETA = getenv('ANKETA_DATA') ?: dirname(__DIR__) . '/anketa-data';
 $path = trim((string)parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH), '/');
 $post = $_SERVER['REQUEST_METHOD'] === 'POST';
 
@@ -89,7 +92,77 @@ if (strncmp($path, "api/", 4) === 0) {
       foreach (["$DATA/$id.json", "$DATA/$id.signed.json"] as $f) if (is_file($f) && !unlink($f)) out(['error' => 'storage'], 500);
     out(['ok' => true]);
   }
+  if (strncmp($path, 'api/anketa/', 11) === 0) {
+    if (!is_dir($ANKETA) && !@mkdir($ANKETA, 0700, true) && !is_dir($ANKETA)) out(['error' => 'storage'], 500);
+    $ids = array_filter((array)($in['ids'] ?? []), $valid);
+    if ($path === 'api/anketa/create') {
+      $id = $in['id'] ?? null;
+      if (!$valid($id)) out(['error' => 'data'], 400);
+      if (is_file("$ANKETA/$id.answer.json") || (load("$ANKETA/$id.json")['sent'] ?? false)) out(['sent' => true]); // по этой ссылке уже ответили — приложение возьмёт новую
+      foreach (glob("$ANKETA/??????????.json") ?: [] as $f) // ссылки живут 90 дней, непрочитанные ответы не трогаем
+        if (filemtime($f) < time() - 90 * 86400 && !is_file(substr($f, 0, -5) . '.answer.json')) unlink($f);
+      store("$ANKETA/$id.json", ['sent' => false]);
+      out(['ok' => true]);
+    }
+    if ($path === 'api/anketa/answers') {
+      $found = [];
+      foreach ($ids as $id) if ($x = load("$ANKETA/$id.answer.json")) $found[$id] = $x;
+      out(['answers' => (object)$found]);
+    }
+    if ($path === 'api/anketa/saved') { // ответ уже в телефоне администратора — на сервере его больше не держим
+      foreach ($ids as $id) if (is_file("$ANKETA/$id.answer.json")) {
+        store("$ANKETA/$id.json", ['sent' => true]);
+        if (!unlink("$ANKETA/$id.answer.json")) out(['error' => 'storage'], 500);
+      }
+      out(['ok' => true]);
+    }
+    if ($path === 'api/anketa/delete') {
+      foreach ($ids as $id)
+        foreach (["$ANKETA/$id.json", "$ANKETA/$id.answer.json"] as $f) if (is_file($f) && !unlink($f)) out(['error' => 'storage'], 500);
+      out(['ok' => true]);
+    }
+  }
   out(['error' => 'path'], 404);
+}
+
+// ================= Анкета здоровья =================
+if ($path === 'anketa' || strncmp($path, 'anketa/', 7) === 0) {
+  $id = substr($path, 7);
+  $html = (string)file_get_contents(__DIR__ . '/anketa.html');
+  $link = $valid($id) ? load("$ANKETA/$id.json") : null;
+  $sent = $link && ($link['sent'] || is_file("$ANKETA/$id.answer.json"));
+  if ($post) {
+    if (!$link) out(['error' => 'link'], 404);
+    if ($sent) out(['error' => 'sent'], 409);
+    $in = body();
+    $line = fn($s, int $max) => preg_match('/^.{0,' . $max . '}/u', trim((string)preg_replace('/\s+/u', ' ', is_string($s) ? $s : '')), $m) ? $m[0] : '';
+    $fio = $line($in['fio'] ?? '', 120); $born = $line($in['born'] ?? '', 10); $other = $line($in['other'] ?? '', 1000);
+    preg_match_all('/<p id="t\d+"(?: data-short="([^"]+)")?>([^<]+)<\/p>/u', $html, $q);
+    $answers = $in['answers'] ?? null;
+    if (!preg_match('/^\S{2,}( \S+)+$/u', $fio) || !preg_match('/^(\d\d)\.(\d\d)\.(\d{4})$/D', $born, $d) || !checkdate((int)$d[2], (int)$d[1], (int)$d[3])
+      || ($in['agree'] ?? null) !== true || !is_array($answers) || count($answers) !== count($q[2])) out(['error' => 'data'], 400);
+    $risks = $lines = []; $yes = 0;
+    foreach (array_values($answers) as $i => $a) {
+      if (!is_array($a) || !is_bool($a['yes'] ?? null)) out(['error' => 'data'], 400);
+      $more = $a['yes'] ? $line($a['more'] ?? '', 300) : '';
+      $lines[] = ($i + 1) . '. ' . $q[2][$i] . "\n" . ($a['yes'] ? '❗ Да' . ($more === '' ? '' : ": $more") : 'Нет');
+      if ($a['yes']) $yes++;
+      if ($a['yes'] && $q[1][$i] !== '') $risks[] = $q[1][$i] . ($more === '' ? '' : ": $more");
+    }
+    if ($other !== '') $risks[] = "Ещё важно: $other";
+    // вместе с ответами сохраняем текст согласия — тот, который видел клиент
+    preg_match('/<div class="text" id="doc">(.*?)<\/div>\s*<label class="tick"><input[^>]*>([^<]+)<\/label>/su', $html, $doc);
+    $agree = trim((string)preg_replace('/\s*\n\s*/u', "\n", strip_tags($doc[1])));
+    $at = date('d.m.Y, H:i');
+    $text = implode("\n", ['Анкета здоровья', "Номер анкеты: $id", '', "ФИО: $fio", "Дата рождения: $born", "Заполнена: $at (Москва)", '',
+      ...$lines, '', 'Что ещё важно знать: ' . ($other === '' ? 'не заполнено' : $other), '', '✅ ' . trim($doc[2]), '', 'ТЕКСТ СОГЛАСИЯ', $agree]);
+    if (!store("$ANKETA/$id.answer.json", ['date' => date('Y-m-d'), 'yes' => $yes, 'risks' => $risks, 'text' => $text], true)) out(['error' => 'sent'], 409);
+    out(['ok' => true]);
+  }
+  if ($path !== 'anketa' && !$link) http_response_code(404);
+  $state = json_encode(['ok' => (bool)$link, 'sent' => $sent, 'bare' => $path === 'anketa']);
+  header('Content-Type: text/html; charset=utf-8');
+  exit(str_replace('<script>', "<script>window.ANKETA = $state</script>\n<script>", $html));
 }
 
 // ================= Страница клиента =================
