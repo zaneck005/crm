@@ -1,5 +1,5 @@
 <?php
-// Приём согласий. Лежит в папке сайта рядом с consent.html, logo.png и consent-card.jpg (собирает npm run server).
+// Приём согласий. Лежит в папке сайта рядом с consent.html, logo.png, logo-full.png и consent-card.jpg (собирает npm run server).
 // Данные — в соседней папке consent-data, снаружи сайта: по ссылке их не открыть.
 //   ID.json — отправленная ссылка (процедура, дата), ID.signed.json — ответ клиента: создаётся один раз и не меняется.
 declare(strict_types=1);
